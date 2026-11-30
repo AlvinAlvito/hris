@@ -11,6 +11,7 @@ import { kirimNotif } from '@/lib/notifikasi';
 import { epoch, jamWIB, tglWIB } from '@/lib/waktu';
 import { periksaPajakKendaraan } from '@/lib/asetPengingat';
 import { periksaKontrakBerakhir } from '@/lib/kontrakPengingat';
+import { prosesOutboxFins } from '@/lib/fins';
 
 const SEBELUM = 5 * 60, SUSUL_IN = 30 * 60, SUSUL_OUT = 60 * 60;
 
@@ -58,6 +59,9 @@ export function mulaiPengingat(): void {
     catch (e) { console.error('[pengingat pajak]', e); }
     try { await jalankanDalamKonteks({ ip: '', ua: '' }, () => periksaKontrakBerakhir()); }
     catch (e) { console.error('[pengingat kontrak]', e); }
+    // kirim ulang pesan ke FINS yang tertunda
+    try { await prosesOutboxFins(); }
+    catch (e) { console.error('[integrasi fins]', e); }
     finally { jalan = false; }
   };
   g.__posiPengingat = setInterval(tick, 60_000);

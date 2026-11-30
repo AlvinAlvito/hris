@@ -25,6 +25,8 @@ export const aksiInbox: KumpulanAksi = {
       tambah('absen', 'Absensi menunggu approval (31 hari)', await n(`SELECT COUNT(*) FROM absensi WHERE approval='menunggu' AND in_time IS NOT NULL
         AND tanggal >= DATE_SUB(CURDATE(), INTERVAL 31 DAY) AND user_id<>?${c('user_id')}`, [me]), 'fingerprint', 'absensi');
       tambah('kpi', 'Laporan KPI menunggu verifikasi', await n(`SELECT COUNT(*) FROM kpi_lapor WHERE status='diajukan' AND user_id<>?${c('user_id')}`, [me]), 'target', 'kelola-kpi');
+      tambah('dana', 'Pengajuan dana', await n(`SELECT COUNT(*) FROM dana_pengajuan WHERE status='menunggu_atasan' AND user_id<>?${isAdminUp(u) ? '' : ' AND penyetuju_id=?'}`,
+        isAdminUp(u) ? [me] : [me, me]), 'hand-coins', 'dana?tab=persetujuan');
       tambah('lupa', 'Lupa clock out', await n(`SELECT COUNT(*) FROM absensi WHERE in_time IS NOT NULL AND out_time IS NULL AND lupa_out=1${c('user_id')}`), 'clock-alert', 'absensi');
     }
     if (isAdminUp(u)) {

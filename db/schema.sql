@@ -735,6 +735,83 @@ CREATE TABLE IF NOT EXISTS ai_pesan (
   CONSTRAINT fk_ai_pesan_percakapan FOREIGN KEY (percakapan_id) REFERENCES ai_percakapan(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Pengajuan Dana (pengganti Google Form "DAFTAR FORM PENGAJUAN DANA D. POSI").
+-- Diisi karyawan & disetujui atasan di HRIS, lalu dikirim ke FINS (sistem keuangan) untuk verifikasi, pencairan, dan LPJ.
+-- Status setelah dikirim adalah cerminan status di FINS (diperbarui lewat integrasi, urut berdasarkan fins_versi).
+CREATE TABLE IF NOT EXISTS dana_pengajuan (
+  id              INT AUTO_INCREMENT PRIMARY KEY,
+  user_id         INT NOT NULL,
+  divisi          VARCHAR(120) NOT NULL DEFAULT '',
+  nama_kebutuhan  VARCHAR(200) NOT NULL DEFAULT '',
+  keterangan      TEXT,
+  rincian         TEXT,                                -- JSON [{item, qty, satuan, harga}]
+  total           DECIMAL(18,2) NOT NULL DEFAULT 0,
+  total_disetujui DECIMAL(18,2) NULL,                  -- total saat disetujui atasan (revisi melebihi ini perlu persetujuan ulang)
+  link_rincian    VARCHAR(500) NOT NULL DEFAULT '',
+  bank_nama       VARCHAR(60)  NOT NULL DEFAULT '',
+  bank_rekening   VARCHAR(40)  NOT NULL DEFAULT '',
+  bank_atas_nama  VARCHAR(120) NOT NULL DEFAULT '',
+  status          ENUM('draf','menunggu_atasan','ditolak_atasan','dikirim','verifikasi','revisi','direktur','pencairan','lpj','lpj_review','selesai','ditolak','batal') NOT NULL DEFAULT 'draf',
+  penyetuju_id    INT NULL,                            -- atasan langsung saat diajukan (NULL = HC / Super Admin)
+  atasan_nama     VARCHAR(160) NOT NULL DEFAULT '',
+  atasan_at       DATETIME NULL,
+  atasan_catatan  VARCHAR(500) NOT NULL DEFAULT '',
+  fins_nomor      VARCHAR(30)  NOT NULL DEFAULT '',
+  fins_versi      INT NOT NULL DEFAULT 0,
+  fins_catatan    VARCHAR(1000) NOT NULL DEFAULT '',
+  perlu_lpj       TINYINT(1) NOT NULL DEFAULT 1,
+  cair_nominal    DECIMAL(18,2) NULL,
+  cair_tanggal    DATE NULL,
+  lpj             TEXT,                                -- JSON {item:[{item, nominal}], catatan}
+  lpj_total       DECIMAL(18,2) NULL,
+  diajukan_at     DATETIME NULL,
+  created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX (user_id, status), INDEX (penyetuju_id, status), INDEX (status),
+  CONSTRAINT fk_dana_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS dana_lampiran (
+  id            INT AUTO_INCREMENT PRIMARY KEY,
+  pengajuan_id  INT NOT NULL,
+  jenis         ENUM('bukti','nota','transfer') NOT NULL DEFAULT 'bukti',
+  nama          VARCHAR(200) NOT NULL,
+  path          VARCHAR(255) NOT NULL,
+  mime          VARCHAR(100) NOT NULL DEFAULT '',
+  ukuran        INT NOT NULL DEFAULT 0,
+  sidik         CHAR(40) NOT NULL DEFAULT '',
+  created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (pengajuan_id, jenis),
+  CONSTRAINT fk_dana_lampiran FOREIGN KEY (pengajuan_id) REFERENCES dana_pengajuan(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS dana_riwayat (
+  id            INT AUTO_INCREMENT PRIMARY KEY,
+  pengajuan_id  INT NOT NULL,
+  status        VARCHAR(20) NOT NULL DEFAULT '',
+  catatan       VARCHAR(1000) NOT NULL DEFAULT '',
+  oleh_nama     VARCHAR(160) NOT NULL DEFAULT '',
+  created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (pengajuan_id),
+  CONSTRAINT fk_dana_riwayat FOREIGN KEY (pengajuan_id) REFERENCES dana_pengajuan(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- kotak keluar integrasi HRIS -> FINS (dikirim ulang sampai berhasil)
+CREATE TABLE IF NOT EXISTS integrasi_outbox (
+  id            BIGINT AUTO_INCREMENT PRIMARY KEY,
+  jenis         VARCHAR(40)  NOT NULL,
+  kunci         VARCHAR(120) NOT NULL,
+  payload       MEDIUMTEXT NOT NULL,
+  status        ENUM('antri','terkirim','gagal') NOT NULL DEFAULT 'antri',
+  percobaan     INT NOT NULL DEFAULT 0,
+  galat         VARCHAR(500) NOT NULL DEFAULT '',
+  kirim_berikut DATETIME NULL,
+  terkirim_at   DATETIME NULL,
+  created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_outbox_kunci (kunci),
+  INDEX (status, kirim_berikut)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- =====================================================================
 -- KPI: template per jabatan → laporan bulanan per karyawan (lapor sendiri, diverifikasi atasan / HC)
 -- Target & bobot disalin ke laporan saat dibuat, sehingga perubahan template tidak mengubah bulan yang sudah final.

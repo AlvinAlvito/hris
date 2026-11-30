@@ -16,6 +16,10 @@ const als = new AsyncLocalStorage<Konteks>();
 export function jalankanDalamKonteks<T>(k: Omit<Konteks, 'cache'>, fn: () => Promise<T>): Promise<T> {
   return als.run({ ...k, cache: new Map() }, fn);
 }
+/* jalankan di luar konteks permintaan (kerja latar belakang yang tidak boleh memakai koneksi transaksi) */
+export function diLuarKonteks(fn: () => void): void {
+  als.exit(fn);
+}
 export function konteks(): Konteks | undefined {
   return als.getStore();
 }

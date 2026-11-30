@@ -101,3 +101,46 @@
 .as-atas{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
 .kp-filter.as-filter{grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr))}
 @media (max-width:640px){.kp-filter.as-filter{grid-template-columns:1fr 1fr}.kp-filter.as-filter input{grid-column:1/-1}}
+/* Pengajuan Dana */
+.dn-kepala{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.dn-n{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;margin-left:6px;border-radius:999px;background:var(--danger);color:#fff;font-size:10.5px;font-weight:800}
+.dn-daftar{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
+.dn-kartu{margin:0;text-align:left;font:inherit;color:inherit;cursor:pointer;display:grid;gap:4px;transition:transform .15s,border-color .15s}
+.dn-kartu:hover{transform:translateY(-2px);border-color:var(--primary-line)}
+.dn-kartu-atas{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.dn-total{font-size:21px;font-weight:800;color:var(--ink)}
+.dn-catatan{color:var(--warning)}
+.hijau{color:var(--success)}
+.dn-rincian{border:1px solid var(--line);border-radius:12px;padding:8px;display:grid;gap:6px}
+.dn-rincian-kepala,.dn-rincian-baris{display:grid;grid-template-columns:minmax(0,3fr) 64px 80px minmax(0,1.4fr) minmax(0,1.2fr) 34px;gap:6px;align-items:center}
+.dn-rincian-kepala{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:0 2px}
+.dn-rincian input{margin:0}
+.dn-jml{text-align:right;font-weight:600;font-size:13px;white-space:nowrap}
+.dn-rincian-bawah{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:4px}
+.dn-rek-pilih{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
+.dn-rek-pilih button{display:grid;text-align:left;font:inherit;font-size:12.5px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);cursor:pointer;color:var(--ink)}
+.dn-rek-pilih button small{color:var(--muted)}.dn-rek-pilih button.on{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary)}
+.dn-unggah{display:flex;align-items:center;gap:8px;justify-content:center;padding:12px;border:2px dashed var(--line-2);border-radius:12px;cursor:pointer;color:var(--muted);margin:0;font-weight:600}
+.dn-berkas{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.dn-berkas span{display:inline-flex;align-items:center;gap:6px;padding:5px 8px;border-radius:9px;background:var(--surface-2);font-size:12.5px;max-width:100%}
+.dn-berkas span.baru{background:var(--sky-soft)}
+.dn-berkas button{border:0;background:none;color:var(--muted);cursor:pointer;display:grid;place-items:center;padding:0}
+.dn-det-kepala{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.dn-langkah{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:12px}
+.dn-langkah div{display:grid;justify-items:center;gap:5px;font-size:11.5px;color:var(--muted);text-align:center}
+.dn-langkah i{width:100%;height:5px;border-radius:99px;background:var(--surface-3)}
+.dn-langkah .lewat{color:var(--success)}.dn-langkah .lewat i{background:var(--success)}
+.dn-langkah .kini{color:var(--primary);font-weight:700}.dn-langkah .kini i{background:var(--primary)}
+.dn-lamp{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-bottom:6px}
+.dn-lamp a{display:grid;gap:4px;font-size:11.5px;color:var(--ink-2);text-decoration:none;border:1px solid var(--line);border-radius:10px;padding:5px;overflow:hidden}
+.dn-lamp img,.dn-lamp .ik-b{width:100%;height:80px;object-fit:cover;border-radius:7px;background:var(--surface-2);display:grid;place-items:center;color:var(--muted)}
+.dn-lamp span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dn-riwayat{list-style:none;margin:0;padding:0;display:grid;gap:9px}
+.dn-riwayat li{display:grid;gap:2px;padding-left:11px;border-left:3px solid var(--primary-line)}
+.dn-riwayat span{font-size:13px;color:var(--ink-2)}.dn-riwayat small{color:var(--muted);font-size:11.5px}
+@media (max-width:640px){
+  .dn-rincian-kepala{display:none}
+  .dn-rincian-baris{grid-template-columns:1fr 1fr 1fr 34px;padding:6px 0;border-bottom:1px dashed var(--line)}
+  .dn-rincian-baris input:first-child{grid-column:1/-1}
+  .dn-rincian-baris .dn-jml{grid-column:1/4;text-align:left}
+}
