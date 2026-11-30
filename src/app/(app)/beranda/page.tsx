@@ -8,6 +8,7 @@ import { KameraAbsen } from '@/components/KameraAbsen';
 import { FormCuti, FormIzin, FormKoreksiAbsen } from '@/components/FormPengajuan';
 import { ItemPengumuman, useBukaPengumuman } from '@/components/Pengumuman';
 import { api } from '@/lib/klien/api';
+import { navTerlihat } from '@/lib/klien/nav';
 import { jamKerjaTeks, masaKerjaTeks, NAMA_BULAN, pad, salam, tglIndo, tglPendek, todayStr } from '@/lib/klien/format';
 
 type Data = Record<string, any>;
@@ -113,6 +114,8 @@ export default function Beranda() {
         ))}
         <Link href="/pengajuan" className="qa" style={{ textDecoration: 'none' }}><span className="i"><Ikon n="send" /></span>Semua</Link>
       </div>
+
+      <MenuBeranda />
 
       <div className="grid-2">
         <div>
@@ -236,4 +239,26 @@ function PosisiSaya() {
       </div>
     </div>
   );
+}
+
+/* semua menu (sama dengan sidebar) dalam bentuk ikon, dikelompokkan — agar tidak perlu membuka sidebar */
+function MenuBeranda() {
+  const { me, inbox } = useAplikasi();
+  if (!me) return null;
+  // dua kelompok saja agar grid rapat: menu pribadi, dan menu mengelola tim (leader / HC)
+  const semua = navTerlihat(me).filter((x) => x.k !== 'beranda' && x.k !== 'ajuan');
+  const pribadi = ['Saya', 'Informasi', 'Akun'];
+  const grup = ([['Menu Saya', semua.filter((n) => pribadi.includes(n.g))], ['Kelola Tim', semua.filter((n) => !pribadi.includes(n.g))]] as [string, typeof semua][])
+    .filter(([, isi]) => isi.length);
+  return (<>
+    <div className="menu-beranda">{grup.map(([nama, isi]) => (
+      <div key={nama} className="mb-grup">
+        <div className="judul-seksi" style={{ marginTop: 0 }}>{nama}</div>
+        <div className="mb-grid">{isi.map((n) => (
+          <Link key={n.k} href={n.href} className="mb-item">
+            <span className="i"><Ikon n={n.ic} />{n.cnt === 'total' && inbox.total > 0 && <b className="cnt">{inbox.total > 99 ? '99+' : inbox.total}</b>}</span>
+            <span className="t">{n.t}</span>
+          </Link>))}</div>
+      </div>))}</div>
+  </>);
 }
