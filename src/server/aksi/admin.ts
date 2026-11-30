@@ -165,6 +165,11 @@ export const aksiAdmin: KumpulanAksi = {
       ...ambilBiodata(m),
     };
     if (liburHari !== undefined) data.libur_hari = liburHari;
+    if ('levelJabatan' in m) {
+      const lv = s(m, 'levelJabatan');
+      if (!['', 'staff', 'senior_staff', 'supervisor', 'manager', 'direktur'].includes(lv)) gagal('Level jabatan tidak sah');
+      data.level_jabatan = lv;
+    }
     if ('atasanId' in m) data.atasan_id = atasanId;
     if (!POLA_TGL.test(data.tgl_masuk)) gagal('Tanggal masuk tidak sah');
     if (pin !== '' && !/^\d{4,8}$/.test(pin)) gagal('PIN harus 4–8 digit angka');

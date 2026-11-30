@@ -83,6 +83,7 @@ CREATE TABLE IF NOT EXISTS users (
   atasan_id     INT          NULL,              -- atasan langsung (struktur organisasi)
   unit_id       INT          NULL,              -- unit organisasi (master unit_organisasi); teks di kolom dept
   jabatan_id    INT          NULL,              -- jabatan (master jabatan); teks di kolom jabatan
+  level_jabatan ENUM('','staff','senior_staff','supervisor','manager','direktur') NOT NULL DEFAULT '',  -- jenjang jabatan
   status_kerja  ENUM('tetap','kontrak','probation','magang','harian','freelance') NOT NULL DEFAULT 'tetap',
   kontrak_mulai DATE         NULL,
   kontrak_selesai DATE       NULL,

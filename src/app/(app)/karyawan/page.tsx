@@ -19,6 +19,21 @@ import { normalisasiNomorWhatsApp } from '@/lib/telepon';
 
 type Data = Record<string, any>;
 
+/* jenjang jabatan (terpisah dari nama jabatan di Struktur Organisasi) */
+const LEVEL_JABATAN: [string, string, string][] = [['staff', 'Staff', 'b-gray'], ['senior_staff', 'Senior Staff', 'b-blue'], ['supervisor', 'Supervisor', 'b-green'],
+  ['manager', 'Manager', 'b-amber'], ['direktur', 'Direktur', 'b-purple']];
+const labelLevel = (k: string) => LEVEL_JABATAN.find((x) => x[0] === k)?.[1] ?? '';
+// usulan awal dari nama jabatan bila level belum pernah diisi (HC tetap memeriksa sebelum menyimpan)
+const tebakLevel = (jab: string) => {
+  const t = (jab || '').toLowerCase();
+  if (/direktur|director|ketua yayasan|ceo/.test(t)) return 'direktur';
+  if (/manager|manajer|kepala divisi|head/.test(t)) return 'manager';
+  if (/supervisor|spv|koordinator|kepala/.test(t)) return 'supervisor';
+  if (/senior/.test(t)) return 'senior_staff';
+  return t ? 'staff' : '';
+};
+const formatRp = (x: string | number) => { const n = parseInt(String(x ?? '').replace(/\D/g, ''), 10); return Number.isFinite(n) ? n.toLocaleString('id-ID') : ''; };
+
 export default function Karyawan() {
   const { bukaSheet, galat } = useAplikasi();
   const [list, setList] = useState<Data[] | null>(null);
@@ -49,14 +64,14 @@ export default function Karyawan() {
   }, [list]);
   const profil = (id: number) => bukaSheet(<ProfilKaryawan id={id} edit={(u) => form(u)} />, { besar: true });
   const ekspor = () => api<Data[]>('adm_users').then((l) => keExcel(l.map((u) => ({
-    NIK: u.nik, Nama: u.nama, Jabatan: u.jabatan, Divisi: u.dept, Peran: labelRole(u.role), 'Lokasi Kerja': u.cabangNama || '',
+    NIK: u.nik, Nama: u.nama, Jabatan: u.jabatan, 'Level Jabatan': labelLevel(u.levelJabatan), Divisi: u.dept, Peran: labelRole(u.role), 'Lokasi Kerja': u.cabangNama || '',
     'Pola Jam': u.jamMode, 'Shift Bawaan': u.shiftNama || '', 'Target Jam/Hari': u.targetMenit / 60, 'Jam Inti': u.intiMulai ? u.intiMulai + '–' + u.intiSelesai : '',
     'Tanggal Masuk': u.tglMasuk, 'Masa Kerja': masaKerjaTeks(u.masaKerjaBulan), Status: STATUS_KERJA[u.statusKerja] || '', 'Kontrak Selesai': u.kontrakSelesai || '',
     'Hak Cuti': u.cutiAktif ? 'Aktif' : 'Nonaktif', Jatah: u.jatahEfektif, Terpakai: u.terpakai, Sisa: u.sisa, 'Mode Absen': u.lokasiMode,
     'No HP': u.noHp, Email: u.email, Alamat: u.alamat, 'Status Akun': u.aktif ? 'Aktif' : 'Nonaktif',
   })), 'Karyawan', 'data-karyawan-' + todayStr())).catch(galat);
   const q = cari.trim().toLowerCase();
-  const tampil = (list ?? []).filter((u) => !q || `${u.nama} ${u.nik} ${u.jabatan} ${u.dept}`.toLowerCase().includes(q));
+  const tampil = (list ?? []).filter((u) => !q || `${u.nama} ${u.nik} ${u.jabatan} ${u.dept} ${labelLevel(u.levelJabatan)}`.toLowerCase().includes(q));
 
   return (<>
     {kontrak.length > 0 && (
@@ -78,7 +93,7 @@ export default function Karyawan() {
         <button className="btn sm ghost" onClick={ekspor}><Ikon n="download" />Export Excel</button>
       </div>
       {!list ? <div className="skel" style={{ height: 160, marginTop: 12 }} /> : (
-        <div className="tblwrap"><table><thead><tr><th>NIK</th><th>Nama</th><th>WhatsApp</th><th>Status</th><th>Lokasi Kerja</th><th>Pola Jam</th><th>Divisi</th>
+        <div className="tblwrap"><table><thead><tr><th>NIK</th><th>Nama</th><th>WhatsApp</th><th>Status</th><th>Lokasi Kerja</th><th>Pola Jam</th><th>Divisi</th><th>Jabatan</th>
           <th>Masuk Kerja</th><th>Hak Cuti</th><th>Sisa/Jatah</th><th>Mode Absen</th><th>Peran</th><th></th></tr></thead>
           <tbody>{tampil.map((u) => {
             const atasan = u.atasanId ? list.find((x) => x.id === u.atasanId)?.nama : '';
@@ -96,6 +111,9 @@ export default function Karyawan() {
                   : u.jamMode === 'fleksibel' ? <><span className="badge b-green">Fleksibel</span><div className="tiny muted">{u.targetMenit / 60} jam/hari{u.intiMulai && ` · inti ${u.intiMulai}–${u.intiSelesai}`}</div></>
                     : <span className="badge b-gray">Tetap</span>}</td>
                 <td>{u.dept || '-'}</td>
+                <td>{u.levelJabatan ? <span className={'badge ' + (LEVEL_JABATAN.find((x) => x[0] === u.levelJabatan)?.[2] ?? 'b-gray')}>{labelLevel(u.levelJabatan)}</span>
+                  : <span className="badge b-red" title="Level jabatan belum diisi">belum diisi</span>}
+                  {u.jabatan && <div className="tiny muted">{u.jabatan}</div>}</td>
                 <td>{tglPendek(u.tglMasuk)}<div className="tiny muted">{masaKerjaTeks(u.masaKerjaBulan)}</div></td>
                 <td>{u.role === 'direktur' ? <span className="badge b-purple">Super Admin</span> : <>
                   <span className={'badge ' + (u.cutiAktif ? 'b-green' : 'b-gray')}>{u.cutiAktif ? 'Aktif' : 'Nonaktif'}</span>{' '}
@@ -170,7 +188,7 @@ function FormKaryawan({ u, list, cabang, org, selesai, awal, dariLamaran }: { u:
   const [v, setV] = useState<Data>(() => awal ?? ({
     nik: u?.nik ?? '', pin: u ? '' : PIN_AWAL, nama: u?.nama ?? '', jabatan: u?.jabatan ?? '', dept: u?.dept ?? '', cabangId: u?.cabangId ?? 0,
     tglMasuk: u?.tglMasuk ?? todayStr(), role: ['admin', 'direktur', 'atasan'].includes(u?.role) ? u!.role : 'karyawan', atasanId: u?.atasanId ?? 0,
-    unitId: u?.unitId ?? 0, jabatanId: u?.jabatanId ?? 0,
+    unitId: u?.unitId ?? 0, jabatanId: u?.jabatanId ?? 0, levelJabatan: u?.levelJabatan || tebakLevel(u?.jabatan ?? ''),
     statusKerja: u?.statusKerja ?? 'tetap', tglKeluar: u?.tglKeluar ?? '', kontrakMulai: u?.kontrakMulai ?? '', kontrakSelesai: u?.kontrakSelesai ?? '',
     cutiMode: u?.cutiMode ?? 'auto', jatah: u?.jatah ?? settings.jatahDefault, sisaCuti: u?.cutiAktif ? u.sisa : '', jamMode: u?.jamMode === 'fleksibel' ? 'fleksibel' : 'tetap',
     targetMenit: u?.targetMenit ?? 480, intiMulai: u?.intiMulai ?? '', intiSelesai: u?.intiSelesai ?? '', liburHari: u?.liburHari ?? '',
@@ -183,6 +201,18 @@ function FormKaryawan({ u, list, cabang, org, selesai, awal, dariLamaran }: { u:
       unitId: org?.unit.find((o) => o.nama.toLowerCase() === String(dariLamaran.dept).toLowerCase())?.id ?? 0 } : {}),
   }));
   const [kirim, setKirim] = useState(false);
+  // data gaji (tabel yang sama dengan menu Payroll); hanya HC / Finance / Super Admin
+  const bolehGaji = ['admin', 'finance', 'direktur'].includes(me?.role ?? '');
+  const [gaji, setGaji] = useState<Data | null>(null);
+  const [gajiUbah, setGajiUbah] = useState(false);
+  useEffect(() => {
+    if (!bolehGaji) return;
+    api<Data>('py_gaji_satu', { userId: u?.id ?? 0 }, true)
+      .then((d) => setGaji({ ...d, gajiPokok: d.gajiPokok ? String(d.gajiPokok) : '', nominal: Object.fromEntries(d.komponen.map((k: Data) => [k.id, k.nominal ? String(k.nominal) : ''])) }))
+      .catch(() => {});
+  }, [bolehGaji, u?.id]);
+  const setGajiPokok = (x: string) => { setGaji((g) => g && ({ ...g, gajiPokok: x.replace(/\D/g, '') })); setGajiUbah(true); };
+  const setKomp = (id: number, x: string) => { setGaji((g) => g && ({ ...g, nominal: { ...g.nominal, [id]: x.replace(/\D/g, '') } })); setGajiUbah(true); };
   const set = (k: string) => (e: { target: { value: string } }) => setV((x) => ({ ...x, [k]: e.target.value }));
   // pindah divisi / jabatan: bawahan langsung tidak ikut berubah otomatis, jadi tawarkan atasan baru untuk mereka
   const bawahan = u ? list.filter((x) => x.aktif && x.atasanId === u.id) : [];
@@ -210,7 +240,12 @@ function FormKaryawan({ u, list, cabang, org, selesai, awal, dariLamaran }: { u:
         unitId: +v.unitId, jabatanId: +v.jabatanId, targetMenit: +v.targetMenit, minJarakKm: +v.minJarakKm, aktif: +v.aktif,
         pindahBawahanKe: bawahan.length ? bawahanKe : 0 });
       if (dariLamaran && r.id) await api('rk_tautkan_karyawan', { id: dariLamaran.lamaranId, userId: r.id }, true).catch(() => {});
-      tutupSheet(); toast(r.pesan); selesai();
+      const uid = r.id || u?.id;
+      if (bolehGaji && gaji && gajiUbah && uid) {
+        try { await api('py_gaji_ringkas_simpan', { userId: uid, gajiPokok: gaji.gajiPokok || '0', komponen: gaji.nominal }); }
+        catch (e) { tutupSheet(); selesai(); toast('Data karyawan tersimpan, tetapi data gaji gagal disimpan: ' + (e instanceof Error ? e.message : String(e)), true); return; }
+      }
+      tutupSheet(); toast(r.pesan + (bolehGaji && gajiUbah ? ' · gaji diperbarui' : '')); selesai();
     } catch (e) { galat(e); setKirim(false); }
   };
   const hapus = async () => {
@@ -239,6 +274,10 @@ function FormKaryawan({ u, list, cabang, org, selesai, awal, dariLamaran }: { u:
       </div>) : (<div className="row"><div><label>Jabatan</label><input value={v.jabatan} onChange={set('jabatan')} /></div>
         <div><label>Divisi</label><input value={v.dept} onChange={set('dept')} /></div></div>)}
       {org && org.unit.length > 0 && <div className="tiny muted" style={{ marginTop: 4 }}>Unit & jabatan baru ditambahkan di menu Struktur Organisasi.</div>}
+      <label>Level jabatan</label>
+      <select value={v.levelJabatan} onChange={set('levelJabatan')}><option value="">— pilih level —</option>
+        {LEVEL_JABATAN.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
+      {u && !u.levelJabatan && v.levelJabatan && <div className="tiny muted" style={{ marginTop: 4 }}>Usulan otomatis dari nama jabatan. Periksa lalu tekan Simpan.</div>}
       <label>Lokasi kerja</label>
       <select value={v.cabangId} onChange={set('cabangId')}><option value={0}>— pilih lokasi —</option>
         {cabang.map((c) => <option key={c.id} value={c.id}>{c.nama}{c.tipe === 'pusat' ? ' (Kantor Pusat)' : ''}{c.aktif ? '' : ' — nonaktif'}</option>)}</select>
@@ -266,6 +305,19 @@ function FormKaryawan({ u, list, cabang, org, selesai, awal, dariLamaran }: { u:
         <div><label>Tanggal keluar <span className="tiny">(bila resign)</span></label><input type="date" value={v.tglKeluar} onChange={set('tglKeluar')} /></div></div>
       <div className="row"><div><label>Kontrak mulai</label><input type="date" value={v.kontrakMulai} onChange={set('kontrakMulai')} /></div>
         <div><label>Kontrak berakhir</label><input type="date" value={v.kontrakSelesai} onChange={set('kontrakSelesai')} /></div></div>
+      {bolehGaji && (<>
+        <div className="sep" />
+        <label style={{ marginTop: 0 }}><Ikon n="wallet" /> Data gaji</label>
+        {!gaji ? <div className="skel" style={{ height: 60 }} /> : (<>
+          <label>Gaji pokok per bulan (Rp)</label>
+          <input inputMode="numeric" value={formatRp(gaji.gajiPokok)} onChange={(e) => setGajiPokok(e.target.value)} placeholder="mis. 4.500.000" />
+          {gaji.komponen.map((k: Data) => (<div key={k.id}>
+            <label>{k.nama} (Rp) <span className="tiny muted">{k.jenis === 'potongan' ? 'potongan' : 'tunjangan'}{k.hitung === 'per_hadir' ? ' · per hari hadir' : ' · per bulan'}</span></label>
+            <input inputMode="numeric" value={formatRp(gaji.nominal[k.id])} onChange={(e) => setKomp(k.id, e.target.value)} placeholder="0" /></div>))}
+          <div className="tiny muted" style={{ marginTop: 6 }}>Tersambung dengan menu Payroll. Kosongkan komponen yang tidak didapat.
+            Status PTKP, kepesertaan BPJS, dan lembur diatur di menu Payroll → Data Gaji.
+            {gaji.diubahOleh && <> Terakhir diubah oleh <b>{gaji.diubahOleh}</b>{gaji.diubahPada && ' · ' + tglPendek(String(gaji.diubahPada).slice(0, 10))}.</>}</div></>)}
+      </>)}
       <div className="sep" />
       <label style={{ marginTop: 0 }}>Hak cuti tahunan</label>
       <select value={v.cutiMode} onChange={set('cutiMode')}><option value="auto">Otomatis — aktif setelah 12 bulan kerja</option>

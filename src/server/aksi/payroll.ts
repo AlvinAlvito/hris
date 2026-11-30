@@ -273,6 +273,41 @@ export const aksiPayroll: KumpulanAksi = {
     return { pesan: `Data gaji ${nama} tersimpan` };
   },
 
+  /* ---------- gaji ringkas: dibuka dari form Edit Karyawan (tab Kepegawaian) ----------
+     hanya gaji pokok & nominal komponen; setelan BPJS/PTKP/lembur tetap di menu Payroll dan tidak diubah di sini */
+  async py_gaji_satu(m) {
+    await need(PERAN_PAYROLL);
+    const uid = i(m, 'userId');
+    const g = uid ? await q1('SELECT gaji_pokok, diubah_oleh, updated_at FROM gaji_karyawan WHERE user_id=?', [uid]) : null;
+    const nom: Record<number, number> = {};
+    if (uid) for (const r of await q('SELECT komponen_id, nominal FROM gaji_komponen WHERE user_id=?', [uid])) nom[r.komponen_id] = Number(r.nominal);
+    const komponen = (await q('SELECT id, kode, nama, jenis, hitung FROM komponen_gaji WHERE aktif=1 ORDER BY urut, id'))
+      .filter((k) => !KODE_SISTEM.includes(k.kode))
+      .map((k) => ({ id: k.id, kode: k.kode, nama: k.nama, jenis: k.jenis, hitung: k.hitung, nominal: nom[k.id] ?? 0 }));
+    return { terdaftar: !!g, gajiPokok: Number(g?.gaji_pokok ?? 0), diubahOleh: g?.diubah_oleh ?? '', diubahPada: g?.updated_at ?? null, komponen };
+  },
+  async py_gaji_ringkas_simpan(m) {
+    const u = await need(PERAN_PAYROLL);
+    const uid = i(m, 'userId');
+    const nama = (await nilai<string>('SELECT nama FROM users WHERE id=?', [uid])) ?? gagal('Karyawan tidak ditemukan');
+    const gapok = uang(m, 'gajiPokok');
+    if (gapok < 0 || gapok > 10000000000) gagal('Gaji pokok tidak sah');
+    const komponen = m.komponen && typeof m.komponen === 'object' ? Object.entries(m.komponen as Record<string, unknown>) : [];
+    const sah = new Set((await q('SELECT id FROM komponen_gaji WHERE aktif=1')).map((k) => Number(k.id)));
+    const isi = komponen.map(([kid, nom]) => [parseInt(kid, 10), parseInt(String(nom ?? '').replace(/[^\d-]/g, ''), 10) || 0] as const);
+    for (const [kid, nom] of isi) { if (!sah.has(kid)) gagal('Komponen gaji tidak ditemukan'); if (nom < 0 || nom > 10000000000) gagal('Nominal komponen tidak sah'); }
+    const lama = await nilai('SELECT gaji_pokok FROM gaji_karyawan WHERE user_id=?', [uid]);
+    await transaksi(async () => {
+      // baris baru memakai bawaan tabel (ikut BPJS, PTKP TK/0, dst.); baris lama hanya gaji pokoknya yang berubah
+      await exec(`INSERT INTO gaji_karyawan (user_id,gaji_pokok,diubah_oleh) VALUES (?,?,?)
+        ON DUPLICATE KEY UPDATE gaji_pokok=VALUES(gaji_pokok), diubah_oleh=VALUES(diubah_oleh)`, [uid, gapok, u.nama]);
+      for (const [kid, nom] of isi)
+        await exec('INSERT INTO gaji_komponen (user_id,komponen_id,nominal) VALUES (?,?,?) ON DUPLICATE KEY UPDATE nominal=VALUES(nominal)', [uid, kid, nom]);
+    });
+    await logAksi(u.id, 'ubah_gaji', nama + (lama !== null && Number(lama) !== gapok ? `: ${rupiah(Number(lama))} → ${rupiah(gapok)}` : lama === null ? `: ${rupiah(gapok)}` : ''));
+    return { pesan: `Data gaji ${nama} tersimpan` };
+  },
+
   /* ---------- saldo awal pajak (bila aplikasi mulai dipakai di tengah tahun) ---------- */
   async py_saldo_awal(m) {
     await need(PERAN_PAYROLL);

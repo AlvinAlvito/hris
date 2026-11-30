@@ -25,7 +25,7 @@ export async function userPublik(u: User) {
     liburHari: u.libur_hari ?? null, liburHariEfektif: await hariLiburMingguan(u),
     cutiAktif: aktif, jatahEfektif: jatahCuti(u), terpakai: await cutiTerpakai(u), cutiPenyesuaian: await cutiPenyesuaian(u), cutiPeriode: periodeCuti(u), sisa: aktif ? await sisaCuti(u) : 0,
     masaKerjaBulan: bulanKerja(u.tgl_masuk),
-    atasanId: u.atasan_id || null, unitId: u.unit_id || null, jabatanId: u.jabatan_id || null, statusKerja: u.status_kerja ?? 'tetap',
+    atasanId: u.atasan_id || null, unitId: u.unit_id || null, jabatanId: u.jabatan_id || null, levelJabatan: u.level_jabatan ?? '', statusKerja: u.status_kerja ?? 'tetap',
     kontrakMulai: u.kontrak_mulai ?? null, kontrakSelesai: u.kontrak_selesai ?? null, tglKeluar: u.tgl_keluar ?? null,
     jk: u.jk ?? '', tempatLahir: u.tempat_lahir ?? '', tglLahir: u.tgl_lahir ?? null, agama: u.agama ?? '',
     statusNikah: u.status_nikah ?? '', noKtp: u.no_ktp ?? '', npwp: u.npwp ?? '', noHp: u.no_hp ?? '', email: u.email ?? '',
