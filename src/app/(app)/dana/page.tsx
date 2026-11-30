@@ -117,15 +117,20 @@ function FormDana({ data, lama, selesai }: { data: DataSaya; lama: Detail | null
       <div style={{ flex: 2 }}><label>Nama kebutuhan *</label><input value={v.namaKebutuhan} onChange={(e) => setV({ ...v, namaKebutuhan: e.target.value })} maxLength={200} placeholder="mis. Konsumsi rapat koordinasi event JSO" /></div></div>
     <label>Keterangan kegunaan *</label><textarea rows={3} value={v.keterangan} onChange={(e) => setV({ ...v, keterangan: e.target.value })} maxLength={5000} placeholder="Singkat, padat & jelas: untuk apa, kapan dipakai, siapa yang memakai." />
     <label>Rincian pengajuan *</label>
+    <div className="tiny muted" style={{ marginBottom: 6 }}>Satu baris per barang/jasa. Untuk pembayaran sekali bayar (mis. tagihan server atau langganan AI), isi Jumlah 1, Satuan &quot;bulan&quot;/&quot;paket&quot;, dan Harga satuan = total tagihannya.</div>
     <div className="dn-rincian">
-      <div className="dn-rincian-kepala"><span>Item</span><span>Qty</span><span>Satuan</span><span>Harga satuan</span><span>Jumlah</span><span /></div>
-      {rincian.map((r, n) => <div key={n} className="dn-rincian-baris">
-        <input value={r.item} onChange={(e) => ubahBaris(n, 'item', e.target.value)} placeholder="mis. Nasi kotak" aria-label="Item" />
-        <input inputMode="decimal" value={r.qty} onChange={(e) => ubahBaris(n, 'qty', e.target.value)} aria-label="Qty" />
-        <input value={r.satuan} onChange={(e) => ubahBaris(n, 'satuan', e.target.value)} placeholder="pcs" aria-label="Satuan" />
-        <input inputMode="numeric" value={r.harga ? angka(r.harga).toLocaleString('id-ID') : ''} onChange={(e) => ubahBaris(n, 'harga', e.target.value)} placeholder="0" aria-label="Harga" />
-        <span className="dn-jml">{rupiah((Number(r.qty.replace(',', '.')) || 0) * angka(r.harga))}</span>
-        <button type="button" className="btn ghost sm auto" onClick={() => setRincian((x) => (x.length > 1 ? x.filter((_, j) => j !== n) : x))} aria-label="Hapus baris"><Ikon n="x" /></button>
+      {rincian.map((r, n) => <div key={n} className="dn-item">
+        <div className="dn-item-kepala"><b>Item {n + 1}</b>
+          {rincian.length > 1 && <button type="button" className="btn ghost sm auto" onClick={() => setRincian((x) => x.filter((_, j) => j !== n))}><Ikon n="x" />Hapus</button>}</div>
+        <label>Nama barang / jasa</label>
+        <input value={r.item} onChange={(e) => ubahBaris(n, 'item', e.target.value)} placeholder="mis. Nasi kotak, Sewa server VPS, Langganan Claude AI" />
+        <label>Jumlah <span className="tiny muted">(berapa banyak)</span></label>
+        <input inputMode="decimal" value={r.qty} onChange={(e) => ubahBaris(n, 'qty', e.target.value)} placeholder="mis. 50 (nasi kotak) atau 1 (tagihan)" />
+        <label>Satuan</label>
+        <input value={r.satuan} onChange={(e) => ubahBaris(n, 'satuan', e.target.value)} placeholder="mis. kotak, pcs, bulan, paket" />
+        <label>Harga satuan (Rp) <span className="tiny muted">(harga untuk 1 satuan)</span></label>
+        <input inputMode="numeric" value={r.harga ? angka(r.harga).toLocaleString('id-ID') : ''} onChange={(e) => ubahBaris(n, 'harga', e.target.value)} placeholder="mis. 25.000" />
+        <div className="dn-jml">Subtotal <b>{rupiah((Number(r.qty.replace(',', '.')) || 0) * angka(r.harga))}</b></div>
       </div>)}
       <div className="dn-rincian-bawah"><button type="button" className="btn ghost sm auto" onClick={() => setRincian((x) => [...x, { item: '', qty: '1', satuan: '', harga: '' }])}><Ikon n="plus" />Tambah item</button>
         <span>Total <b>{rupiah(total)}</b></span></div>
@@ -135,9 +140,10 @@ function FormDana({ data, lama, selesai }: { data: DataSaya; lama: Detail | null
     <label>Rekening penerima *</label>
     {rekPilihan.length > 0 && <div className="dn-rek-pilih">{rekPilihan.map((r) => <button key={r.rekening} type="button" className={v.bankRekening === r.rekening ? 'on' : ''}
       onClick={() => setV({ ...v, bankNama: r.nama, bankRekening: r.rekening, bankAtasNama: r.atasNama })}>{r.nama} {r.rekening}<small>{r.atasNama}</small></button>)}</div>}
-    <div className="row"><div><label>Bank</label><input value={v.bankNama} onChange={(e) => setV({ ...v, bankNama: e.target.value })} placeholder="mis. Mandiri" /></div>
-      <div><label>Nomor rekening</label><input inputMode="numeric" value={v.bankRekening} onChange={(e) => setV({ ...v, bankRekening: e.target.value })} /></div>
-      <div><label>Nama penerima</label><input value={v.bankAtasNama} onChange={(e) => setV({ ...v, bankAtasNama: e.target.value })} /></div></div>
+    <div className="dn-rekening">
+      <label>Nama bank</label><input value={v.bankNama} onChange={(e) => setV({ ...v, bankNama: e.target.value })} placeholder="mis. Mandiri, BSI, BCA" />
+      <label>Nomor rekening</label><input inputMode="numeric" value={v.bankRekening} onChange={(e) => setV({ ...v, bankRekening: e.target.value })} placeholder="mis. 1060012345678" />
+      <label>Nama pemilik rekening</label><input value={v.bankAtasNama} onChange={(e) => setV({ ...v, bankAtasNama: e.target.value })} placeholder="sesuai buku tabungan" /></div>
     <label>Bukti foto barang / jasa * <span className="tiny muted">(foto, invoice, penawaran — JPG/PNG/PDF, maks. 5 MB, sampai 10 berkas)</span></label>
     <label className="dn-unggah"><Ikon n="upload" /><span>Pilih berkas</span><input type="file" multiple hidden accept="image/*,application/pdf,.xlsx,.docx" onChange={(e) => { pilihBerkas(e.target.files); e.target.value = ''; }} /></label>
     <div className="dn-berkas">

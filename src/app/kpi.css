@@ -111,11 +111,12 @@
 .dn-total{font-size:21px;font-weight:800;color:var(--ink)}
 .dn-catatan{color:var(--warning)}
 .hijau{color:var(--success)}
-.dn-rincian{border:1px solid var(--line);border-radius:12px;padding:8px;display:grid;gap:6px}
-.dn-rincian-kepala,.dn-rincian-baris{display:grid;grid-template-columns:minmax(0,3fr) 64px 80px minmax(0,1.4fr) minmax(0,1.2fr) 34px;gap:6px;align-items:center}
-.dn-rincian-kepala{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:0 2px}
-.dn-rincian input{margin:0}
-.dn-jml{text-align:right;font-weight:600;font-size:13px;white-space:nowrap}
+.dn-rincian{border:1px solid var(--line);border-radius:12px;padding:8px;display:grid;gap:8px}
+.dn-item{display:grid;padding:10px 12px 12px;border-radius:10px;background:var(--surface-2)}
+.dn-item-kepala{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:30px}
+.dn-item > label{margin-top:8px}
+.dn-item input{margin:0}
+.dn-jml{margin-top:10px;font-size:13px;color:var(--ink-2);text-align:right}
 .dn-rincian-bawah{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:4px}
 .dn-rek-pilih{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
 .dn-rek-pilih button{display:grid;text-align:left;font:inherit;font-size:12.5px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);cursor:pointer;color:var(--ink)}
@@ -138,9 +139,3 @@
 .dn-riwayat{list-style:none;margin:0;padding:0;display:grid;gap:9px}
 .dn-riwayat li{display:grid;gap:2px;padding-left:11px;border-left:3px solid var(--primary-line)}
 .dn-riwayat span{font-size:13px;color:var(--ink-2)}.dn-riwayat small{color:var(--muted);font-size:11.5px}
-@media (max-width:640px){
-  .dn-rincian-kepala{display:none}
-  .dn-rincian-baris{grid-template-columns:1fr 1fr 1fr 34px;padding:6px 0;border-bottom:1px dashed var(--line)}
-  .dn-rincian-baris input:first-child{grid-column:1/-1}
-  .dn-rincian-baris .dn-jml{grid-column:1/4;text-align:left}
-}
