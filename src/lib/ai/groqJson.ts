@@ -1,7 +1,7 @@
 /* Panggilan AI yang mengembalikan objek JSON (analisis CV, kualifikasi lowongan, soal tes, dll.).
    Urutan: Claude (AI utama) -> Groq (cadangan) bila Claude gagal / belum dikonfigurasi.
    Batas kuota Groq (429) dilempar sebagai KuotaPenuh agar pemanggil bisa menjadwalkan ulang, bukan menunggu lama. */
-import { adaClaude, claudeTeks } from './claude';
+import { adaClaude, claudeTeks, type KelasAi } from './claude';
 
 export class KuotaPenuh extends Error {}
 
@@ -17,11 +17,11 @@ function uraiJson(teks: string): Record<string, unknown> {
 }
 
 /* nalar: tingkat penalaran model; 'medium' untuk tugas yang butuh ketelitian hitung (mis. menyusun soal & kunci jawaban) */
-export async function groqJson(sistem: string, pengguna: string, maksToken = 2200, nalar: 'low' | 'medium' | 'high' = 'low'): Promise<Record<string, unknown>> {
+export async function groqJson(sistem: string, pengguna: string, maksToken = 2200, nalar: 'low' | 'medium' | 'high' = 'low', kelas: KelasAi = 'ringan'): Promise<Record<string, unknown>> {
   if (adaClaude()) {
     try {
       // token berpikir ikut dihitung dalam max_tokens -> beri ruang lebih
-      const teks = await claudeTeks(sistem + '\n\nBalas HANYA dengan satu objek JSON yang valid, tanpa teks lain.', pengguna, Math.min(32000, Math.max(8000, maksToken * 2)), nalar);
+      const teks = await claudeTeks(sistem + '\n\nBalas HANYA dengan satu objek JSON yang valid, tanpa teks lain.', pengguna, Math.min(32000, Math.max(8000, maksToken * 2)), nalar, kelas);
       return uraiJson(teks);
     } catch (e) {
       console.error('[ai] Claude gagal, beralih ke Groq:', e instanceof Error ? e.message.slice(0, 200) : e);

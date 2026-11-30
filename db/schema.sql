@@ -706,6 +706,35 @@ CREATE TABLE IF NOT EXISTS lamaran_tes (
   CONSTRAINT fk_tes_lamaran FOREIGN KEY (lamaran_id) REFERENCES lamaran(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- AI Asisten: riwayat percakapan (seperti aplikasi chat AI). Super Admin bisa memantau percakapan semua pengguna.
+CREATE TABLE IF NOT EXISTS ai_percakapan (
+  id           INT AUTO_INCREMENT PRIMARY KEY,
+  user_id      INT NOT NULL,
+  judul        VARCHAR(150) NOT NULL DEFAULT '',
+  jumlah_pesan INT NOT NULL DEFAULT 0,
+  created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX (user_id, updated_at), INDEX (updated_at),
+  CONSTRAINT fk_ai_percakapan_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS ai_pesan (
+  id            INT AUTO_INCREMENT PRIMARY KEY,
+  percakapan_id INT NOT NULL,
+  role          ENUM('user','assistant') NOT NULL,
+  isi           MEDIUMTEXT NOT NULL,
+  jejak         TEXT,                                 -- data / alat yang dipakai AI (JSON)
+  galat         TINYINT(1) NOT NULL DEFAULT 0,        -- jawaban berupa pesan galat (tidak dikirim ulang ke AI)
+  ai            VARCHAR(20) NOT NULL DEFAULT '',      -- claude / groq
+  model         VARCHAR(60) NOT NULL DEFAULT '',
+  token_masuk   INT NULL,
+  token_keluar  INT NULL,
+  durasi_ms     INT NULL,
+  created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (percakapan_id, id),
+  CONSTRAINT fk_ai_pesan_percakapan FOREIGN KEY (percakapan_id) REFERENCES ai_percakapan(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- =====================================================================
 -- KPI: template per jabatan → laporan bulanan per karyawan (lapor sendiri, diverifikasi atasan / HC)
 -- Target & bobot disalin ke laporan saat dibuat, sehingga perubahan template tidak mengubah bulan yang sudah final.

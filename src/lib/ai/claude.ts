@@ -2,7 +2,13 @@
    (kunci kedaluwarsa / saldo habis / gangguan), jadi fitur AI tidak berhenti total. */
 import Anthropic from '@anthropic-ai/sdk';
 
-export const MODEL_CLAUDE = () => process.env.ANTHROPIC_MODEL || 'claude-opus-5-5';
+/* model per jenis tugas (hemat biaya): bisa diganti lewat .env.local tanpa ubah kode
+   - asisten : AI Asisten (memilih & memanggil alat data, merangkum)      -> Sonnet 5.5
+   - soal    : menyusun soal tes & memeriksa kunci jawaban (harus teliti)   -> Sonnet 5.5
+   - ringan  : analisis CV, saran kualifikasi lowongan (ekstraksi sederhana) -> Haiku 5.5 */
+export type KelasAi = 'asisten' | 'soal' | 'ringan';
+const MODEL_BAWAAN: Record<KelasAi, string> = { asisten: 'claude-sonnet-5-5', soal: 'claude-sonnet-5-5', ringan: 'claude-haiku-5-5' };
+export const modelClaude = (k: KelasAi) => process.env['ANTHROPIC_MODEL_' + k.toUpperCase()] || MODEL_BAWAAN[k];
 export const adaClaude = () => !!process.env.ANTHROPIC_API_KEY;
 
 let klien: Anthropic | null = null;
@@ -17,9 +23,9 @@ export const FALLBACK = (): { betas: Anthropic.Beta.AnthropicBeta[]; fallbacks: 
 export type Upaya = 'low' | 'medium' | 'high';
 
 /* satu permintaan teks (tanpa alat); hasilnya gabungan blok teks */
-export async function claudeTeks(sistem: string, pengguna: string, maksToken: number, upaya: Upaya = 'low'): Promise<string> {
+export async function claudeTeks(sistem: string, pengguna: string, maksToken: number, upaya: Upaya = 'low', kelas: KelasAi = 'ringan'): Promise<string> {
   const r = await claude().beta.messages.stream({
-    ...FALLBACK(), model: MODEL_CLAUDE(), max_tokens: maksToken, system: sistem, output_config: { effort: upaya },
+    ...FALLBACK(), model: modelClaude(kelas), max_tokens: maksToken, system: sistem, output_config: { effort: upaya },
     messages: [{ role: 'user', content: pengguna }],
   }).finalMessage();
   if (r.stop_reason === 'refusal') throw new Error('Claude menolak permintaan');

@@ -2,8 +2,10 @@
    Groq menjadi cadangan bila Claude gagal. Data dibaca lewat alat di lib/ai/alat.ts (baca-saja); kolom rahasia tidak pernah dikirim ke model. */
 import type Anthropic from '@anthropic-ai/sdk';
 import { Gagal, gagal } from '@/lib/http';
-import { adaClaude, claude, FALLBACK, MODEL_CLAUDE } from '@/lib/ai/claude';
+import { adaClaude, claude, FALLBACK, modelClaude } from '@/lib/ai/claude';
 import { logAksi, need } from '@/lib/aturan';
+import { exec, q, q1, sisipkan } from '@/lib/db';
+import { i, s } from '@/lib/http';
 import { DEFINISI_ALAT, jalankanAlat, konteksAturan } from '@/lib/ai/alat';
 import { tglWIB, jamWIB } from '@/lib/waktu';
 import type { KumpulanAksi } from '../daftar';
@@ -95,6 +97,8 @@ absensi(tanggal, in_time, out_time, terlambat, menit_telat, telat_diizinkan, app
 }
 
 type Jejak = { alat: string; ket: string; ok: boolean }[];
+/* pemakaian token (untuk memantau biaya) */
+type Pakai = { masuk: number; keluar: number; model: string };
 const BATAS_LANGKAH = 'Pertanyaan ini membutuhkan terlalu banyak langkah. Coba persempit, mis. sebutkan nama karyawan atau periode tertentu.';
 
 /* jalankan satu alat dan catat jejaknya; hasil dipotong agar konteks tidak membengkak */
@@ -114,13 +118,16 @@ async function pakaiAlat(nama: string, arg: Record<string, unknown>, jejak: Jeja
 
 /* Claude: definisi alat yang sama, dalam format Anthropic */
 const ALAT_CLAUDE = DEFINISI_ALAT.map((t) => ({ name: t.function.name, description: t.function.description, input_schema: t.function.parameters })) as Anthropic.Beta.BetaTool[];
-async function jawabClaude(sistem: string, riwayat: { role: 'user' | 'assistant'; content: string }[], jejak: Jejak): Promise<string> {
+async function jawabClaude(sistem: string, riwayat: { role: 'user' | 'assistant'; content: string }[], jejak: Jejak, pakai: Pakai): Promise<string> {
   const pesan: Anthropic.Beta.BetaMessageParam[] = riwayat.map((x) => ({ role: x.role, content: x.content }));
   for (let putaran = 0; putaran < MAKS_PUTARAN; putaran++) {
     const r = await claude().beta.messages.stream({
-      ...FALLBACK(), model: MODEL_CLAUDE(), max_tokens: 16000, system: sistem, tools: ALAT_CLAUDE, messages: pesan,
+      ...FALLBACK(), model: modelClaude('asisten'), max_tokens: 16000, system: sistem, tools: ALAT_CLAUDE, messages: pesan,
       output_config: { effort: 'medium' }, cache_control: { type: 'ephemeral' },
     }).finalMessage();
+    pakai.model = r.model;
+    pakai.masuk += (r.usage.input_tokens ?? 0) + (r.usage.cache_read_input_tokens ?? 0) + (r.usage.cache_creation_input_tokens ?? 0);
+    pakai.keluar += r.usage.output_tokens ?? 0;
     if (r.stop_reason === 'refusal') return 'Maaf, pertanyaan ini tidak dapat saya jawab.';
     pesan.push({ role: 'assistant', content: r.content });
     const panggil = r.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === 'tool_use');
@@ -155,23 +162,95 @@ async function jawabGroq(sistem: string, riwayat: { role: 'user' | 'assistant'; 
   return BATAS_LANGKAH;
 }
 
+const json = <T>(t: unknown, bawaan: T): T => { try { return t ? JSON.parse(String(t)) : bawaan; } catch { return bawaan; } };
+/* percakapan milik pengguna; Super Admin boleh membuka percakapan siapa pun (memantau) */
+async function percakapanBoleh(id: number, u: Record<string, any>, ubah = false) {
+  const p = await q1('SELECT p.*, u.nama FROM ai_percakapan p JOIN users u ON u.id=p.user_id WHERE p.id=?', [id]);
+  if (!p) gagal('Percakapan tidak ditemukan', 404);
+  if (p.user_id !== u.id && (ubah || u.role !== 'direktur')) gagal('Anda tidak berwenang', 403);
+  return p;
+}
+const judulDari = (t: string) => { const x = t.replace(/\s+/g, ' ').trim(); return x.length > 60 ? x.slice(0, 57).replace(/\s+\S*$/, '') + '…' : x; };
+
 export const aksiAsisten: KumpulanAksi = {
+  /* daftar percakapan: milik sendiri; Super Admin bisa melihat semua pengguna (semua=1) */
+  async ai_percakapan_daftar(m) {
+    const u = await need(['admin']);
+    const semua = m.semua && u.role === 'direktur';
+    const w: string[] = [], p: unknown[] = [];
+    if (!semua) { w.push('p.user_id=?'); p.push(u.id); }
+    const cari = s(m, 'cari');
+    if (cari) { w.push('(p.judul LIKE ? OR EXISTS (SELECT 1 FROM ai_pesan x WHERE x.percakapan_id=p.id AND x.isi LIKE ?))'); const k = '%' + cari.replace(/[\\%_]/g, '\\$&') + '%'; p.push(k, k); }
+    const l = await q(`SELECT p.id, p.judul, p.jumlah_pesan, p.created_at, p.updated_at, p.user_id, u.nama,
+      (SELECT COALESCE(SUM(token_masuk),0) FROM ai_pesan WHERE percakapan_id=p.id) tin, (SELECT COALESCE(SUM(token_keluar),0) FROM ai_pesan WHERE percakapan_id=p.id) tout
+      FROM ai_percakapan p JOIN users u ON u.id=p.user_id ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY p.updated_at DESC LIMIT 300`, p);
+    return { bisaSemua: u.role === 'direktur', item: l.map((x) => ({ id: x.id, judul: x.judul, jumlah: x.jumlah_pesan, dibuat: x.created_at, diubah: x.updated_at,
+      milikSaya: x.user_id === u.id, nama: x.nama, tokenMasuk: Number(x.tin), tokenKeluar: Number(x.tout) })) };
+  },
+
+  async ai_percakapan_buka(m) {
+    const u = await need(['admin']);
+    const p = await percakapanBoleh(i(m, 'id'), u);
+    const l = await q('SELECT * FROM ai_pesan WHERE percakapan_id=? ORDER BY id', [p.id]);
+    return { id: p.id, judul: p.judul, milikSaya: p.user_id === u.id, nama: p.nama,
+      pesan: l.map((x) => ({ id: x.id, role: x.role, content: x.isi, jejak: json<Jejak>(x.jejak, []), galat: !!x.galat, ai: x.ai, model: x.model,
+        tokenMasuk: x.token_masuk, tokenKeluar: x.token_keluar, durasiMs: x.durasi_ms, waktu: x.created_at })) };
+  },
+
+  async ai_percakapan_ubah(m) {
+    const u = await need(['admin']);
+    const p = await percakapanBoleh(i(m, 'id'), u, true);
+    const judul = s(m, 'judul').replace(/\s+/g, ' ').slice(0, 150);
+    if (!judul) gagal('Judul tidak boleh kosong');
+    await exec('UPDATE ai_percakapan SET judul=?, updated_at=updated_at WHERE id=?', [judul, p.id]);
+    return { pesan: 'Judul diganti' };
+  },
+
+  async ai_percakapan_hapus(m) {
+    const u = await need(['admin']);
+    const p = await percakapanBoleh(i(m, 'id'), u, true);
+    await exec('DELETE FROM ai_percakapan WHERE id=?', [p.id]);
+    return { pesan: 'Percakapan dihapus' };
+  },
+
+  /* tanya: riwayat diambil dari database (8 pesan terakhir yang bukan galat), lalu pertanyaan & jawaban disimpan */
   async ai_tanya(m) {
     const u = await need(['admin']);
-    const riwayat = (Array.isArray(m.pesan) ? m.pesan : [])
-      .filter((x: { role?: string; content?: unknown }) => (x?.role === 'user' || x?.role === 'assistant') && typeof x.content === 'string' && x.content.trim())
-      .slice(-8).map((x: { role: 'user' | 'assistant'; content: string }) => ({ role: x.role, content: x.content.slice(0, 4000) }));
-    if (!riwayat.length || riwayat[riwayat.length - 1].role !== 'user') gagal('Tuliskan pertanyaan Anda');
-    const pertanyaan = riwayat[riwayat.length - 1].content;
+    const pertanyaan = s(m, 'pertanyaan').slice(0, 4000);
+    if (!pertanyaan) gagal('Tuliskan pertanyaan Anda');
+    let id = i(m, 'percakapanId');
+    if (id) await percakapanBoleh(id, u, true);
+    else id = await sisipkan('ai_percakapan', { user_id: u.id, judul: judulDari(pertanyaan) });
+    const lalu = (await q("SELECT role, isi FROM ai_pesan WHERE percakapan_id=? AND galat=0 ORDER BY id DESC LIMIT 8", [id])).reverse();
+    // riwayat harus diawali pertanyaan pengguna
+    while (lalu.length && lalu[0].role !== 'user') lalu.shift();
+    const riwayat = [...lalu.map((x) => ({ role: x.role as 'user' | 'assistant', content: String(x.isi).slice(0, 4000) })), { role: 'user' as const, content: pertanyaan }];
+    await sisipkan('ai_pesan', { percakapan_id: id, role: 'user', isi: pertanyaan });
+    await exec('UPDATE ai_percakapan SET jumlah_pesan=jumlah_pesan+1 WHERE id=?', [id]);
     await logAksi(u.id, 'ai_tanya', pertanyaan.slice(0, 250));
 
-    const sistem = await promptSistem(u.nama);
-    if (adaClaude()) {
+    const sistem = await promptSistem(u.nama), mulai = Date.now();
+    const simpan = async (jawaban: string, jejak: Jejak, ai: string, pakai: Pakai | null, galat = false) => {
+      await sisipkan('ai_pesan', { percakapan_id: id, role: 'assistant', isi: jawaban, jejak: JSON.stringify(jejak), galat: galat ? 1 : 0, ai, model: (pakai?.model ?? '').slice(0, 60),
+        token_masuk: pakai?.masuk ?? null, token_keluar: pakai?.keluar ?? null, durasi_ms: Date.now() - mulai });
+      await exec('UPDATE ai_percakapan SET jumlah_pesan=jumlah_pesan+1, updated_at=NOW() WHERE id=?', [id]);
+      const p = await q1('SELECT judul FROM ai_percakapan WHERE id=?', [id]);
+      return { percakapanId: id, judul: p?.judul ?? '', jawaban, jejak, ai };
+    };
+    try {
+      if (adaClaude()) {
+        const jejak: Jejak = [], pakai: Pakai = { masuk: 0, keluar: 0, model: '' };
+        try { const jawaban = await jawabClaude(sistem, riwayat, jejak, pakai); return await simpan(jawaban, jejak, 'claude', pakai); }
+        catch (e) { if (e instanceof Gagal) throw e; console.error('[asisten] Claude gagal, beralih ke Groq:', e instanceof Error ? e.message.slice(0, 300) : e); }
+      }
       const jejak: Jejak = [];
-      try { return { jawaban: await jawabClaude(sistem, riwayat, jejak), jejak, ai: 'claude' }; }
-      catch (e) { if (e instanceof Gagal) throw e; console.error('[asisten] Claude gagal, beralih ke Groq:', e instanceof Error ? e.message.slice(0, 300) : e); }
+      const jawaban = await jawabGroq(sistem, riwayat, jejak);
+      return await simpan(jawaban, jejak, 'groq', { masuk: 0, keluar: 0, model: process.env.GROQ_MODEL || 'gpt-oss-120b' });
+    } catch (e) {
+      // galat tetap dicatat di percakapan agar terlihat saat dipantau; tidak ikut dikirim ke AI pada pertanyaan berikutnya
+      const pesan = e instanceof Error ? e.message : 'Terjadi kesalahan';
+      await simpan(pesan, [], '', null, true).catch(() => {});
+      throw e;
     }
-    const jejak: Jejak = [];
-    return { jawaban: await jawabGroq(sistem, riwayat, jejak), jejak, ai: 'groq' };
   },
 };

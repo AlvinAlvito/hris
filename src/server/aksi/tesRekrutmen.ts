@@ -318,7 +318,7 @@ ${materi}
 ${ada.length ? '\nSoal yang sudah ada (jangan diulang):\n' + ada.map((x) => '- ' + String(x.pertanyaan).slice(0, 160).replace(/\s+/g, ' ')).join('\n') : ''}`;
     let hasil: Record<string, unknown>;
     // penalaran 'medium': model memeriksa hitungan & kunci jawaban lebih teliti (token penalaran ikut dihitung)
-    try { hasil = await groqJson(sistem, isi, Math.min(18000, 3000 + jumlah * 900), 'medium'); }
+    try { hasil = await groqJson(sistem, isi, Math.min(18000, 3000 + jumlah * 900), 'medium', 'soal'); }
     catch (e) { gagal(e instanceof KuotaPenuh ? 'Layanan AI sedang sibuk, coba lagi dalam 1 menit' : 'AI gagal membuat soal, coba lagi', 503); }
     const soal = (Array.isArray(hasil.soal) ? hasil.soal : []).map((x) => {
       try {
@@ -356,7 +356,7 @@ Bila tidak ada pilihan yang benar atau lebih dari satu yang benar, isi -1.
 Balas JSON: {"jawaban": [indeks pilihan mulai 0 untuk soal 1, soal 2, ...]}`;
   const isi = soal.map((x, n) => `Soal ${n + 1}: ${x.pertanyaan}\n${x.opsi.map((o, j) => `${j}. ${o}`).join('\n')}`).join('\n\n');
   try {
-    const r = await groqJson(sistem, isi, Math.min(14000, 2000 + soal.length * 700), 'medium');
+    const r = await groqJson(sistem, isi, Math.min(14000, 2000 + soal.length * 700), 'medium', 'soal');
     const j = Array.isArray(r.jawaban) ? r.jawaban.map((x) => Number(x)) : [];
     if (j.length !== soal.length) return soal;
     return soal.map((x, n) => (j[n] === x.kunci ? x : { ...x, ragu: true, jawabPeriksa: j[n] }));
