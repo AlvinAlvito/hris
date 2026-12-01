@@ -34,7 +34,7 @@ export default function Beranda() {
   if (j) {
     if (j.libur) chip = j.sumber === 'nasional' ? 'Libur resmi' + (j.ket ? ' · ' + j.ket : '') : 'Libur';
     else if (j.shift) chip = `${j.shift.nama} · ${j.shift.jamMasuk}–${j.shift.jamPulang}`;
-    else if (j.jamMode === 'fleksibel') chip = 'Fleksibel · target ' + jamKerjaTeks(j.target);
+    else if (j.jamMode === 'fleksibel') chip = j.target ? 'Fleksibel · target ' + jamKerjaTeks(j.target) : 'Fleksibel · bebas jam';
     else chip = j.jamKerja ? `Jam kerja ${j.jamKerja[0]}–${j.jamKerja[1]}` : 'Libur';
   }
   const badge: [string, string][] = [];
@@ -189,13 +189,13 @@ function KartuJadwal({ j, a }: { j: Data; a: Data | null }) {
         {j.shift.lintasHari && <div className="tiny muted" style={{ marginTop: 6 }}>Berakhir keesokan hari.</div>}</>)
         : <div className="err">Belum ada shift hari ini. Hubungi HC.</div>;
   } else if (j.jamMode === 'fleksibel') {
-    const sudah = a?.menitKerja || 0, persen = Math.min(100, Math.round((sudah / j.target) * 100));
+    const sudah = a?.menitKerja || 0, persen = j.target ? Math.min(100, Math.round((sudah / j.target) * 100)) : 100;
     isi = (<>
-      <div className="note"><b>Jam kerja fleksibel</b><br />Target hari ini <b>{jamKerjaTeks(j.target)}</b>{j.intiMulai && ` · jam inti ${j.intiMulai}–${j.intiSelesai}`}</div>
+      <div className="note"><b>Jam kerja fleksibel</b><br />{j.target ? <>Target hari ini <b>{jamKerjaTeks(j.target)}</b></> : <>Bebas jam masuk & pulang, <b>tanpa target jam</b></>}{j.intiMulai && ` · jam inti ${j.intiMulai}–${j.intiSelesai}`}</div>
       {a?.inTime && (<div style={{ marginTop: 10 }}>
         <div className="kv"><span>Sudah bekerja</span><span><b>{a.outTime ? jamKerjaTeks(sudah) : 'berjalan sejak ' + a.inTime}</b></span></div>
         {a.outTime && <><div className="bar" style={{ marginTop: 6 }}><i style={{ width: persen + '%' }} /></div>
-          <div className="tiny muted" style={{ marginTop: 4 }}>{a.kurangMenit > 0 ? 'Kurang ' + jamKerjaTeks(a.kurangMenit) + ' dari target' : a.lemburMenit > 0 ? 'Lembur ' + jamKerjaTeks(a.lemburMenit) : 'Target hari ini terpenuhi'}</div></>}
+          <div className="tiny muted" style={{ marginTop: 4 }}>{!j.target ? 'Tercatat ' + jamKerjaTeks(sudah) : a.kurangMenit > 0 ? 'Kurang ' + jamKerjaTeks(a.kurangMenit) + ' dari target' : a.lemburMenit > 0 ? 'Lembur ' + jamKerjaTeks(a.lemburMenit) : 'Target hari ini terpenuhi'}</div></>}
       </div>)}
     </>);
   } else isi = <div className="note">{j.jamKerja ? <>Jam kerja hari ini <b>{j.jamKerja[0]} – {j.jamKerja[1]}</b> · toleransi {settings.toleransi} menit</> : 'Hari ini libur mingguan'}</div>;

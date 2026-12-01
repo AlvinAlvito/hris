@@ -41,7 +41,7 @@ export const aksiAdmin: KumpulanAksi = {
         id: r.id, nik: r.nik, nama: r.nama, dept: r.dept, role: r.role, lokasiMode: r.lokasi_mode,
         cabangNama: r.cnama ?? '', cabangTipe: r.ctipe ?? '', jamMode: r.jam_mode, shiftNama: r.shift_nama ?? '',
         menitKerja: r.menit_kerja ?? 0, targetMenit: r.atarget ?? 0, kurangMenit: r.kurang_menit ?? 0, lemburMenit: r.lembur_menit ?? 0,
-        jadwalHariIni: j.libur ? 'LIBUR' : r.jam_mode === 'fleksibel' ? 'Fleksibel ' + jamTeks(r.target_menit) : j.shift?.nama ?? jamHariIni,
+        jadwalHariIni: j.libur ? 'LIBUR' : r.jam_mode === 'fleksibel' ? (Number(r.target_menit) > 0 ? 'Fleksibel ' + jamTeks(r.target_menit) : 'Fleksibel · tanpa target') : j.shift?.nama ?? jamHariIni,
         inTime: r.in_time ? String(r.in_time).slice(0, 5) : '', outTime: r.out_time ? String(r.out_time).slice(0, 5) : '',
         terlambat: r.terlambat === 1, menitTelat: r.menit_telat ?? 0, absenId: r.aid ?? null,
         foto: r.in_photo ? '/uploads/' + r.in_photo : '', amode: r.amode, jarak: r.in_jarak ?? null,
@@ -126,7 +126,9 @@ export const aksiAdmin: KumpulanAksi = {
     const jab = jabatanId ? await q1('SELECT id, nama, unit_id FROM jabatan WHERE id=?', [jabatanId]) : null;
     if (unitId && !unit) gagal('Unit organisasi tidak ditemukan');
     if (jabatanId && !jab) gagal('Jabatan tidak ditemukan');
-    const targetMenit = Math.max(60, Math.min(1440, i(m, 'targetMenit', await setgInt('target_menit_default', 480))));
+    // 0 = tanpa target (part time): hanya untuk pola fleksibel; tidak ada kurang jam, lembur otomatis, maupun setengah hari
+    const targetMasuk = i(m, 'targetMenit', await setgInt('target_menit_default', 480));
+    const targetMenit = jm === 'fleksibel' && targetMasuk === 0 ? 0 : Math.max(60, Math.min(1440, targetMasuk));
     let intiA = s(m, 'intiMulai'), intiB = s(m, 'intiSelesai');
     if (jm === 'fleksibel' && (intiA !== '' || intiB !== '')) {
       if (!POLA_JAM.test(intiA) || !POLA_JAM.test(intiB)) gagal('Jam inti harus diisi lengkap (mulai dan selesai)');

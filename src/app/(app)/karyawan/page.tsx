@@ -65,7 +65,7 @@ export default function Karyawan() {
   const profil = (id: number) => bukaSheet(<ProfilKaryawan id={id} edit={(u) => form(u)} />, { besar: true });
   const ekspor = () => api<Data[]>('adm_users').then((l) => keExcel(l.map((u) => ({
     NIK: u.nik, Nama: u.nama, Jabatan: u.jabatan, 'Level Jabatan': labelLevel(u.levelJabatan), Divisi: u.dept, Peran: labelRole(u.role), 'Lokasi Kerja': u.cabangNama || '',
-    'Pola Jam': u.jamMode, 'Shift Bawaan': u.shiftNama || '', 'Target Jam/Hari': u.targetMenit / 60, 'Jam Inti': u.intiMulai ? u.intiMulai + '–' + u.intiSelesai : '',
+    'Pola Jam': u.jamMode, 'Shift Bawaan': u.shiftNama || '', 'Target Jam/Hari': u.jamMode === 'fleksibel' && !u.targetMenit ? 'Tanpa target' : u.targetMenit / 60, 'Jam Inti': u.intiMulai ? u.intiMulai + '–' + u.intiSelesai : '',
     'Tanggal Masuk': u.tglMasuk, 'Masa Kerja': masaKerjaTeks(u.masaKerjaBulan), Status: STATUS_KERJA[u.statusKerja] || '', 'Kontrak Selesai': u.kontrakSelesai || '',
     'Hak Cuti': u.cutiAktif ? 'Aktif' : 'Nonaktif', Jatah: u.jatahEfektif, Terpakai: u.terpakai, Sisa: u.sisa, 'Mode Absen': u.lokasiMode,
     'No HP': u.noHp, Email: u.email, Alamat: u.alamat, 'Status Akun': u.aktif ? 'Aktif' : 'Nonaktif',
@@ -108,7 +108,7 @@ export default function Karyawan() {
                 <td><BadgeStatusKerja u={u} /></td>
                 <td>{u.cabangNama ? <>{u.cabangNama}{u.cabangTipe === 'pusat' && <> <span className="badge b-purple">Pusat</span></>}</> : <span className="badge b-red">belum diatur</span>}</td>
                 <td>{u.jamMode === 'shift' ? <><span className="badge b-blue">Shift</span><div className="tiny muted">{u.shiftNama || 'belum diatur'}</div></>
-                  : u.jamMode === 'fleksibel' ? <><span className="badge b-green">Fleksibel</span><div className="tiny muted">{u.targetMenit / 60} jam/hari{u.intiMulai && ` · inti ${u.intiMulai}–${u.intiSelesai}`}</div></>
+                  : u.jamMode === 'fleksibel' ? <><span className="badge b-green">Fleksibel</span><div className="tiny muted">{u.targetMenit ? `${u.targetMenit / 60} jam/hari` : 'tanpa target (part time)'}{u.intiMulai && ` · inti ${u.intiMulai}–${u.intiSelesai}`}</div></>
                     : <span className="badge b-gray">Tetap</span>}</td>
                 <td>{u.dept || '-'}</td>
                 <td>{u.levelJabatan ? <span className={'badge ' + (LEVEL_JABATAN.find((x) => x[0] === u.levelJabatan)?.[2] ?? 'b-gray')}>{labelLevel(u.levelJabatan)}</span>
@@ -333,7 +333,9 @@ function FormKaryawan({ u, list, cabang, org, selesai, awal, dariLamaran }: { u:
         <option value="fleksibel">Fleksibel — bebas jam masuk, wajib genap sekian jam</option></select>
       {v.jamMode === 'fleksibel' && (<>
         <label>Target jam kerja per hari</label><select value={v.targetMenit} onChange={set('targetMenit')}>
-          {[240, 300, 360, 420, 480, 540, 600].map((mn) => <option key={mn} value={mn}>{mn / 60} jam</option>)}</select>
+          {[240, 300, 360, 420, 480, 540, 600].map((mn) => <option key={mn} value={mn}>{mn / 60} jam</option>)}
+          <option value={0}>Tanpa target (part time)</option></select>
+        {+v.targetMenit === 0 && <div className="tiny muted" style={{ marginTop: 4 }}>Bebas jam masuk & pulang: tidak ada keterlambatan, kurang jam, setengah hari, maupun lembur otomatis. Lembur tetap bisa diajukan manual.</div>}
         <div className="row"><div><label>Jam inti mulai <span className="tiny">(opsional)</span></label><input type="time" value={v.intiMulai} onChange={set('intiMulai')} /></div>
           <div><label>Jam inti selesai</label><input type="time" value={v.intiSelesai} onChange={set('intiSelesai')} /></div></div></>)}
       <label>Hari libur mingguan</label>
