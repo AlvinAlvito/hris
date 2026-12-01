@@ -7,13 +7,14 @@ import { statusHarian } from '@/lib/statusHarian';
 import { epoch, hariIso, jamWIB, POLA_TGL, tambahHari, tglWIB } from '@/lib/waktu';
 import type { KumpulanAksi } from '../daftar';
 import { hasilHalaman, paramHalaman, polaCari } from '@/lib/paginasi';
-import { dendaTelat, kodeHarian, menitTelat } from '@/lib/rekapGaji';
+import { aturanPotongan, dendaTelat, kodeHarian, menitTelat } from '@/lib/rekapGaji';
+import { periodeAkhir, periodeAwal, tanggalTutup } from '@/lib/periode';
 
-/* periode rekap finance: 27 bulan lalu – 26 bulan ini (sama dengan rekap keterlambatan) */
-function periodeFinance(periode: string) {
+/* periode rekap finance = periode gaji: (tanggal tutup + 1) bulan lalu – tanggal tutup bulan ini (bawaan 27–26, diatur di Aturan & Kebijakan) */
+async function periodeFinance(periode: string) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(periode)) gagal('Periode tidak sah');
-  const [th, bl] = periode.split('-').map(Number), lalu = bl === 1 ? `${th - 1}-12` : `${th}-${String(bl - 1).padStart(2, '0')}`;
-  const dari = `${lalu}-27`, sampai = `${periode}-26`, tanggal: string[] = [];
+  const tutup = await tanggalTutup();
+  const dari = periodeAwal(periode, tutup), sampai = periodeAkhir(periode, tutup), tanggal: string[] = [];
   for (let t = dari; t <= sampai; t = tambahHari(t, 1)) tanggal.push(t);
   return { dari, sampai, tanggal };
 }
@@ -179,16 +180,11 @@ export const aksiLaporan: KumpulanAksi = {
      Denda per hari terlambat: sampai 20 menit tanpa denda, lalu Rp25.000 per 20 menit berikutnya (21–40 = 25 rb, 41–60 = 50 rb, dst). */
   async lap_telat_finance(m) {
     await need(['admin']);
-    const periode = s(m, 'periode');
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(periode)) gagal('Periode tidak sah');
-    const [th, bl] = periode.split('-').map(Number), lalu = bl === 1 ? `${th - 1}-12` : `${th}-${String(bl - 1).padStart(2, '0')}`;
-    const dari = `${lalu}-27`, sampai = `${periode}-26`;
-    const tanggal: string[] = [];
-    for (let t = dari; t <= sampai; t = tambahHari(t, 1)) tanggal.push(t);
+    const periode = s(m, 'periode'), { dari, sampai, tanggal } = await periodeFinance(periode);
     const libur: string[] = [];
     for (const t of tanggal) if (await liburResmi(t)) libur.push(t);
     const users = await q(`SELECT id, nik, nama, dept, role FROM users WHERE aktif=1 OR (tgl_keluar IS NOT NULL AND tgl_keluar >= ?) ORDER BY dept, nama`, [dari]);
-    const menit = await menitTelat(dari, sampai), denda = dendaTelat;
+    const ap = await aturanPotongan(), menit = await menitTelat(dari, sampai), denda = (x: number) => dendaTelat(x, ap);
     const karyawan = users.filter((u) => u.role !== 'direktur').map((u) => {
       const mm = menit[u.id] ?? {}, nilaiHari = Object.values(mm);
       return { nik: u.nik, nama: u.nama, divisi: u.dept, menit: mm, totalMenit: nilaiHari.reduce((a, x) => a + x, 0), potongan: nilaiHari.reduce((a, x) => a + denda(x), 0) };
@@ -200,7 +196,7 @@ export const aksiLaporan: KumpulanAksi = {
      disetujui ikut dibayar bulan ini) atau tanggal lembur. Upah dihitung di Excel dengan rumus HC agar bisa disesuaikan. */
   async lap_lembur_finance(m) {
     await need(['admin']);
-    const periode = s(m, 'periode'), { dari, sampai } = periodeFinance(periode), dasar = s(m, 'dasar') === 'tanggal' ? 'tanggal' : 'disetujui';
+    const periode = s(m, 'periode'), { dari, sampai } = await periodeFinance(periode), dasar = s(m, 'dasar') === 'tanggal' ? 'tanggal' : 'disetujui';
     const kolom = dasar === 'tanggal' ? 'p.tanggal' : 'DATE(p.tgl_putusan)';
     const rows = await q(`SELECT p.user_id, u.nama, u.dept, u.jabatan, p.tanggal, p.jam_mulai, p.jam_selesai, p.menit, p.jenis_lembur, p.alasan, p.approver, p.tgl_putusan
       FROM pengajuan p JOIN users u ON u.id=p.user_id WHERE p.jenis='lembur' AND p.status='Disetujui' AND ${kolom} BETWEEN ? AND ?
@@ -224,7 +220,7 @@ export const aksiLaporan: KumpulanAksi = {
      Kompensasi per hari dihitung di Excel (bawaan Rp25.000, mengikuti rekap manual HC). */
   async lap_dlk_finance(m) {
     await need(['admin']);
-    const periode = s(m, 'periode'), { dari, sampai } = periodeFinance(periode);
+    const periode = s(m, 'periode'), { dari, sampai } = await periodeFinance(periode);
     const rows = await q(`SELECT k.user_id, u.nama, u.dept, u.jabatan, k.tanggal, k.alasan FROM ketidakhadiran k JOIN users u ON u.id=k.user_id
       WHERE k.jenis='dlk' AND k.status='Disetujui' AND k.tanggal BETWEEN ? AND ? ORDER BY u.dept, u.nama, k.tanggal`, [dari, sampai]);
     const orang = new Map<number, Baris>();
@@ -247,7 +243,8 @@ export const aksiLaporan: KumpulanAksi = {
       p.jumlahHari = p.hari.length;
       p.ketHari = jenis.every((j) => j === 'biasa') ? 'Hari kerja' : [...new Set(jenis.map((j) => ({ biasa: 'Hari kerja', sabtu: 'Sabtu', minggu: 'Minggu', libur: 'Libur nasional' } as Record<string, string>)[j]))].join(' + ');
     }
-    return { periode, dari, sampai, orang: [...orang.values()] };
+    const komp = Number(await setg('dlk_kompensasi', ''));
+    return { periode, dari, sampai, kompensasi: (await setg('dlk_kompensasi', '')) !== '' && Number.isFinite(komp) && komp >= 0 ? komp : 25000, orang: [...orang.values()] };
   },
 
   /* Rekap kehadiran untuk finance: kode per hari mengikuti rekap manual HC.
@@ -255,7 +252,7 @@ export const aksiLaporan: KumpulanAksi = {
      Hari kerja = hari terjadwal masuk di periode (selama masa kerja). Potongan dihitung di Excel dari tunjangan kehadiran yang diisi HC. */
   async lap_hadir_finance(m) {
     await need(['admin']);
-    const periode = s(m, 'periode'), { dari, sampai, tanggal } = periodeFinance(periode), hariIni = tglWIB();
+    const periode = s(m, 'periode'), { dari, sampai, tanggal } = await periodeFinance(periode), hariIni = tglWIB();
     const { karyawan, direksi } = await karyawanFinance(dari);
     const libur: string[] = [];
     for (const t of tanggal) if (await liburResmi(t)) libur.push(t);
@@ -266,7 +263,9 @@ export const aksiLaporan: KumpulanAksi = {
       hasil.push({ nik: u.nik, nama: u.nama, jabatan: u.jabatan ?? '', divisi: u.dept ?? '', tglMasuk: u.tgl_masuk ?? '', kode, hariKerja,
         sisaCuti: (await cutiAktif(u)) ? await sisaCuti(u) : null });
     }
-    return { periode, dari, sampai, tanggal, libur, direksi: direksi.map((u) => ({ nama: u.nama, jabatan: u.jabatan ?? '' })), karyawan: hasil };
+    const ap = await aturanPotongan();
+    return { periode, dari, sampai, tanggal, libur, persen: { sakit: ap.sakit, izin: ap.izin, alpa: ap.alpa },
+      direksi: direksi.map((u) => ({ nama: u.nama, jabatan: u.jabatan ?? '' })), karyawan: hasil };
   },
 
   async lap_cuti(m) {

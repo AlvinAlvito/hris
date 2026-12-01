@@ -12,6 +12,7 @@ import type { KumpulanAksi } from '../daftar';
 import { simpanBuktiPengajuan, validasiLinkBukti } from './bukti';
 import { beriTahu, penyetujuUntuk } from '@/lib/notifikasi';
 import { hasilHalaman, paramHalaman, polaCari } from '@/lib/paginasi';
+import { setgInt } from '@/lib/pengaturan';
 
 const tglId = (t: string) => t.split('-').reverse().join('/');
 
@@ -144,7 +145,8 @@ export const aksiPengajuan: KumpulanAksi = {
       if (!POLA_JAM.test(jamA) || !POLA_JAM.test(jamB)) gagal('Jam lembur tidak sah');
       let d = Math.round((epoch('2000-01-01', jamB) - epoch('2000-01-01', jamA)) / 60);
       if (d <= 0) d += 1440;
-      if (d > 480) gagal('Lembur maksimal 8 jam per pengajuan');
+      const maksJam = await setgInt('lembur_maks_jam', 8);
+      if (maksJam > 0 && d > maksJam * 60) gagal(`Lembur maksimal ${maksJam} jam per pengajuan`);
       jenisLembur = s(m, 'jenisLembur', 'biasa');
       if (!['biasa', 'event_onsite', 'event_rumah'].includes(jenisLembur)) gagal('Jenis lembur tidak sah');
       menit = d; jamA += ':00'; jamB += ':00';

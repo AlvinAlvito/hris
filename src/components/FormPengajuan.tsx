@@ -143,7 +143,7 @@ export function FormCuti({ selesai }: { selesai: Selesai }) {
 
 /* ---------- lembur ---------- */
 export function FormLembur({ selesai }: { selesai: Selesai }) {
-  const { tutupSheet, toast, galat } = useAplikasi();
+  const { tutupSheet, toast, galat, settings } = useAplikasi();
   const [tgl, setTgl] = useState(todayStr());
   const [a, setA] = useState('17:00');
   const [b, setB] = useState('20:00');
@@ -171,7 +171,7 @@ export function FormLembur({ selesai }: { selesai: Selesai }) {
         <div><label>Jam mulai</label><input type="time" value={a} onChange={(e) => setA(e.target.value)} /></div>
         <div><label>Jam selesai</label><input type="time" value={b} onChange={(e) => setB(e.target.value)} /></div>
       </div>
-      <div className="tiny muted" style={{ marginTop: 4 }}>Maksimal 8 jam per pengajuan.</div>
+      <div className="tiny muted" style={{ marginTop: 4 }}>Maksimal {settings.lemburMaksJam || 8} jam per pengajuan.</div>
       <label>Alasan</label>
       <textarea maxLength={1000} value={alasan} onChange={(e) => setAlasan(e.target.value)} placeholder="mis. input nilai OSN" />
       <InputBuktiPengajuan link={buktiLink} setLink={setBuktiLink} file={buktiFile} setFile={setBuktiFile} />

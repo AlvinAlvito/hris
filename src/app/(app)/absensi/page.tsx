@@ -143,7 +143,7 @@ export default function Absensi() {
         {!!data?.menunggu && <button className="btn sm green" onClick={setujuiSemua}><Ikon n="check-check" />Setujui semua yang menunggu ({data.menunggu})</button>}
         <button className="btn sm" onClick={eksporDetail}><Ikon n="download" />Export Excel (detail)</button>
         {admin && <button className="btn sm ghost" onClick={eksporRekap}><Ikon n="download" />Export Rekap Bulanan ({NAMA_BULAN[bl - 1]} {th})</button>}
-        {admin && <span className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center', display: 'inline-flex' }} title="Periode 27 bulan lalu – 26 bulan ini, format rekap finance HC">
+        {admin && <span className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center', display: 'inline-flex' }} title="Periode gaji (tanggal tutup diatur di Aturan & Kebijakan): ini, format rekap finance HC">
           <select value={jenisFin} onChange={(e) => setJenisFin(e.target.value)} style={{ width: 'auto', margin: 0 }} aria-label="Jenis rekap finance">
             <option value="telat">Rekap Keterlambatan (Late)</option><option value="lembur">Rekap Lembur (Overtime)</option>
             <option value="dlk">Rekap Dinas Luar Kota (DLK)</option><option value="hadir">Rekap Kehadiran (Present)</option></select>

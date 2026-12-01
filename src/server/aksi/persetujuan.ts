@@ -11,7 +11,7 @@ import { barisAbsensiManual, hitungAbsensi } from '@/lib/absensiHitung';
 import { cutiRow, ketRow, pengajuanRow } from '@/lib/format';
 import type { KumpulanAksi } from '../daftar';
 import { beriTahu } from '@/lib/notifikasi';
-import { periodeDariTanggal, periodeTerkunci } from '@/lib/periode';
+import { periodeDariTanggal, periodeTerkunci, tanggalTutup } from '@/lib/periode';
 import { tglWIB } from '@/lib/waktu';
 import { hasilHalaman, paramHalaman, polaCari } from '@/lib/paginasi';
 
@@ -147,7 +147,7 @@ export const aksiPersetujuan: KumpulanAksi = {
     });
     await logAksi(u.id, 'setujui_pengajuan', `${x.jenis} ${x.tanggal} #${id}`);
     // lembur dibayar di periode gaji tanggal disetujui; bila periode itu sudah final, HC perlu menambahkannya manual
-    const periode = periodeDariTanggal(tglWIB());
+    const periode = periodeDariTanggal(tglWIB(), await tanggalTutup());
     if (x.jenis === 'lembur' && (await periodeTerkunci(periode))) {
       pesan += `. Payroll ${periode} sudah final, jadi HC perlu menambahkan lembur ini lewat penyesuaian payroll`;
       const hc = (await q("SELECT id FROM users WHERE aktif=1 AND role IN ('admin','direktur')")).map((y) => y.id as number);

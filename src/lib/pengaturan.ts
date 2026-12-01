@@ -55,7 +55,7 @@ export interface SettingsPublik {
   batasJamTerbuka: number; lemburMinMenit: number; jamMasuk: string; jamPulang: string;
   toleransi: number; jatahDefault: number; minJarakDefault: number; wajibFoto: boolean; geofenceOn: boolean;
   titikAwalOlehAdmin: boolean; officeLat: number | null; officeLng: number | null; radius: number;
-  jadwalKerja: JadwalKerja; potongMangkir: boolean; tanggalMulaiHris: string;
+  jadwalKerja: JadwalKerja; potongMangkir: boolean; tanggalMulaiHris: string; periodeTutup: number; lemburMaksJam: number;
 }
 
 export async function settingsPublik(): Promise<SettingsPublik> {
@@ -90,5 +90,7 @@ export async function settingsPublik(): Promise<SettingsPublik> {
     jadwalKerja: jk,
     potongMangkir: on('potong_mangkir', 0),
     tanggalMulaiHris: s.tanggal_mulai_hris ?? '',
+    periodeTutup: n('periode_tutup', 26) >= 1 && n('periode_tutup', 26) <= 28 ? n('periode_tutup', 26) : 26,
+    lemburMaksJam: n('lembur_maks_jam', 8),
   };
 }

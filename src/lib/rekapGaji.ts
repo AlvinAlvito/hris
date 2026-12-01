@@ -4,6 +4,8 @@
    · kosong = libur / belum terjadi / belum bekerja. */
 import { q, type Baris } from './db';
 import { hariLiburMingguan, liburResmi } from './aturan';
+import { setg } from './pengaturan';
+import { tanggalTutup } from './periode';
 import { statusHarian } from './statusHarian';
 import { hariIso, tambahHari, tglWIB } from './waktu';
 
@@ -56,15 +58,29 @@ export function hitungKode(kode: Record<string, string | number>) {
   return n;
 }
 
-/* Potongan ketidakhadiran (rekap HC): tunjangan kehadiran ÷ hari kerja per hari; izin & alpa 100%, sakit 50%. */
-export function potonganTidakHadir(tunjanganKehadiran: number, hariKerja: number, n: { sakit: number; izin: number; alpa: number }) {
-  if (tunjanganKehadiran <= 0 || hariKerja <= 0) return { perHari: 0, total: 0 };
-  const perHari = tunjanganKehadiran / hariKerja;
-  return { perHari, total: Math.round(perHari * (n.sakit * 0.5 + n.izin + n.alpa)) };
+/* Aturan potongan (menu Aturan & Kebijakan). Bawaan = arahan HRD Des 2026. */
+export type AturanPotongan = { tutup: number; bebas: number; blok: number; denda: number; izin: number; alpa: number; sakit: number; batas: boolean };
+export const POTONGAN_BAWAAN: AturanPotongan = { tutup: 26, bebas: 20, blok: 20, denda: 25000, izin: 100, alpa: 100, sakit: 50, batas: true };
+export async function aturanPotongan(): Promise<AturanPotongan> {
+  const n = async (k: string, d: number, min: number, max: number) => { const v = Number(await setg(k, '')); return (await setg(k, '')) !== '' && Number.isFinite(v) && v >= min && v <= max ? v : d; };
+  return {
+    tutup: await tanggalTutup(),
+    bebas: await n('telat_bebas_menit', 20, 0, 600), blok: await n('telat_blok_menit', 20, 1, 600), denda: await n('telat_denda', 25000, 0, 100000000),
+    izin: await n('potong_izin_persen', 100, 0, 100), alpa: await n('potong_alpa_persen', 100, 0, 100), sakit: await n('potong_sakit_persen', 50, 0, 100),
+    batas: (await n('potong_batas_tkeh', 1, 0, 1)) === 1,
+  };
 }
 
-/* Denda keterlambatan per hari: sampai 20 menit tanpa denda, lalu Rp25.000 per 20 menit berikutnya (21–40 = 25 rb, 41–60 = 50 rb, dst). */
-export const dendaTelat = (menit: number) => (menit <= 20 ? 0 : Math.ceil((menit - 20) / 20) * 25000);
+/* Potongan ketidakhadiran: tunjangan kehadiran ÷ hari kerja per hari, dikali persentase per jenis (bawaan izin & alpa 100%, sakit 50%). */
+export function potonganTidakHadir(tunjanganKehadiran: number, hariKerja: number, n: { sakit: number; izin: number; alpa: number }, a: AturanPotongan = POTONGAN_BAWAAN) {
+  if (tunjanganKehadiran <= 0 || hariKerja <= 0) return { perHari: 0, total: 0 };
+  const perHari = tunjanganKehadiran / hariKerja;
+  return { perHari, total: Math.round(perHari * (n.sakit * a.sakit + n.izin * a.izin + n.alpa * a.alpa) / 100) };
+}
+
+/* Denda keterlambatan per hari: sampai `bebas` menit tanpa denda, lalu `denda` per `blok` menit berikutnya
+   (bawaan: 20 menit bebas, Rp25.000 per 20 menit → 21–40 = 25 rb, 41–60 = 50 rb, dst). */
+export const dendaTelat = (menit: number, a: AturanPotongan = POTONGAN_BAWAAN) => (menit <= a.bebas ? 0 : Math.ceil((menit - a.bebas) / a.blok) * a.denda);
 
 /* menit terlambat per karyawan per tanggal (yang dihitung: belum diizinkan, tidak ditolak, bukan pola fleksibel) */
 export async function menitTelat(dari: string, sampai: string, userIds?: number[]): Promise<Record<number, Record<string, number>>> {

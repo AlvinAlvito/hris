@@ -11,7 +11,7 @@ import { periodeTeks, rentangPeriodeGaji, rupiah, todayStr } from '@/lib/klien/f
 
 type Data = Record<string, any>;
 const TAB: [string, string, string][] = [['periode', 'calculator', 'Periode Gaji'], ['gaji', 'users', 'Data Gaji'], ['komponen', 'layers', 'Komponen'],
-  ['saldo', 'history', 'Saldo Awal Pajak'], ['tarif', 'sliders-horizontal', 'Tarif & BPJS']];
+  ['saldo', 'history', 'Saldo Awal Pajak']];
 const PTKP = ['TK/0', 'TK/1', 'TK/2', 'TK/3', 'K/0', 'K/1', 'K/2', 'K/3'];
 
 export default function Payroll() {
@@ -22,13 +22,12 @@ export default function Payroll() {
     {tab === 'gaji' && <TabGaji />}
     {tab === 'komponen' && <TabKomponen />}
     {tab === 'saldo' && <TabSaldo />}
-    {tab === 'tarif' && <TabTarif />}
   </>);
 }
 
 /* ---------------- PERIODE ---------------- */
 function TabPeriode() {
-  const { galat, toast, muatInbox } = useAplikasi();
+  const { galat, toast, muatInbox, settings } = useAplikasi();
   const [l, setL] = useState<Data[] | null>(null), [pilih, setPilih] = useState<string | null>(null), [baru, setBaru] = useState(todayStr().slice(0, 7));
   const [versi, setVersi] = useState(0);
   const muat = useCallback(() => {
@@ -54,7 +53,7 @@ function TabPeriode() {
           <th className="r">BPJS Perusahaan</th><th>Dihitung</th><th>Final</th><th /></tr></thead><tbody>
           {l.map((p) => (
             <tr key={p.id} style={{ cursor: 'pointer', background: p.periode === pilih ? 'var(--primary-soft)' : undefined }} onClick={() => setPilih(p.periode)}>
-              <td><b>{periodeTeks(p.periode)}</b><div className="tiny muted">{rentangPeriodeGaji(p.periode)}</div></td>
+              <td><b>{periodeTeks(p.periode)}</b><div className="tiny muted">{rentangPeriodeGaji(p.periode, settings.periodeTutup)}</div></td>
               <td>{p.status === 'final' ? <span className="badge b-green"><Ikon n="lock" />Final</span> : <span className="badge b-amber">Draf</span>}</td>
               <td className="r">{p.jumlahSlip}</td><td className="r num"><b>{rupiah(p.totalThp)}</b></td><td className="r num">{rupiah(p.totalPph)}</td>
               <td className="r num">{rupiah(p.totalBpjsPerusahaan)}</td>
@@ -69,7 +68,7 @@ function TabPeriode() {
 }
 
 function DetailPeriode({ p, hitung, segarkan }: { p: string; hitung: (p: string) => void; segarkan: () => void }) {
-  const { galat, toast, yakin, tanya, bukaSheet, tutupSheet, muatInbox } = useAplikasi();
+  const { galat, toast, yakin, tanya, bukaSheet, tutupSheet, muatInbox, settings } = useAplikasi();
   const lihatSlip = useLihatSlip();
   const [d, setD] = useState<Data | null>(null);
   useEffect(() => { api<Data>('py_periode', { periode: p }, true).then(setD).catch((e) => { setD(null); galat(e); }); }, [p, galat]);
@@ -126,7 +125,7 @@ function DetailPeriode({ p, hitung, segarkan }: { p: string; hitung: (p: string)
     <div className="kpis">{kpi.map(([ic, k, v, w]) => <div key={k} className={'kpi ' + w}><div className="ico"><Ikon n={ic} /></div><div className="v" style={{ fontSize: 22 }}>{v}</div><div className="k">{k}</div></div>)}</div>
     <div className="card">
       <div className="page-head" style={{ margin: 0 }}>
-        <h3 style={{ margin: 0 }}><Ikon n="file-spreadsheet" />Slip {periodeTeks(p)} <span className="tiny muted" style={{ fontWeight: 500 }}>({rentangPeriodeGaji(p)})</span> {final ? <span className="badge b-green"><Ikon n="lock" />Final oleh {per.finalOleh}</span>
+        <h3 style={{ margin: 0 }}><Ikon n="file-spreadsheet" />Slip {periodeTeks(p)} <span className="tiny muted" style={{ fontWeight: 500 }}>({rentangPeriodeGaji(p, settings.periodeTutup)})</span> {final ? <span className="badge b-green"><Ikon n="lock" />Final oleh {per.finalOleh}</span>
           : <span className="badge b-amber">Draf — belum terlihat karyawan</span>}</h3>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {!final && <><button className="btn ghost sm auto" onClick={() => hitung(p)}><Ikon n="repeat" />Hitung ulang</button>
@@ -324,39 +323,6 @@ function TabSaldo() {
 }
 
 /* ---------------- TARIF ---------------- */
-function TabTarif() {
-  const { galat, toast } = useAplikasi();
-  const [s, setS] = useState<Data | null>(null);
-  useEffect(() => { api<Data>('py_setelan', {}, true).then(setS).catch(galat); }, [galat]);
-  if (!s) return <div className="card"><div className="skel" style={{ height: 240 }} /></div>;
-  const set = (k: string, v: unknown) => setS({ ...s, [k]: v });
-  const f = (k: string, judul: string, ket = '', langkah = '0.01') => (
-    <div><label>{judul}</label><input type="number" step={langkah} value={s[k]} onChange={(e) => set(k, e.target.value)} />
-      {ket && <div className="tiny muted" style={{ marginTop: 3 }}>{ket}</div>}</div>);
-  const simpan = () => api<{ pesan: string; setelan: Data }>('py_setelan_simpan', s).then((r) => { toast(r.pesan); setS(r.setelan); }).catch(galat);
-  return (
-    <div className="card"><h3><Ikon n="sliders-horizontal" />Tarif BPJS, Lembur & Kebijakan Payroll</h3>
-      <div className="warn">Nilai bawaan mengikuti aturan per September 2026. Batas upah Jaminan Pensiun diperbarui BPJS setiap Maret — periksa ulang setiap tahun.</div>
-      <h3 style={{ marginTop: 18 }}>BPJS Kesehatan</h3>
-      <div className="grid-3" style={{ gap: 12 }}>{f('bpjs_kes_p', 'Perusahaan (%)')}{f('bpjs_kes_k', 'Karyawan (%)')}{f('bpjs_kes_batas', 'Batas upah (Rp)', '', '1000')}</div>
-      <h3 style={{ marginTop: 18 }}>BPJS Ketenagakerjaan</h3>
-      <div className="grid-3" style={{ gap: 12 }}>{f('jht_p', 'JHT perusahaan (%)')}{f('jht_k', 'JHT karyawan (%)')}{f('jkk', 'JKK (%)', '0,24–1,74% sesuai tingkat risiko')}
-        {f('jkm', 'JKM (%)')}{f('jp_p', 'JP perusahaan (%)')}{f('jp_k', 'JP karyawan (%)')}{f('jp_batas', 'Batas upah JP (Rp)', 'Mulai Maret 2026: 11.086.300', '1')}</div>
-      <h3 style={{ marginTop: 18 }}>Tarif lembur</h3>
-      <div className="grid-3" style={{ gap: 12 }}>{f('lembur_jam_pertama', 'Lembur biasa — jam pertama (Rp)', '', '1000')}{f('lembur_jam_berikut', 'Lembur biasa — per jam berikutnya (Rp)', '', '1000')}
-        {f('lembur_maks_jam', 'Maksimal jam per lembur', '', '1')}{f('lembur_event_onsite', 'Event online — on site (Rp/jam)', 'event online hari Minggu', '1000')}
-        {f('lembur_event_rumah', 'Event online — di rumah (Rp/jam)', 'event online hari Minggu', '1000')}</div>
-      <div className="note tiny" style={{ marginTop: 10 }}>Lembur dibayar di periode tanggal <b>disetujui</b>. Karyawan memilih jenis lembur saat mengajukan; lembur lebih dari batas jam dibayar sebatas maksimal.</div>
-      <h3 style={{ marginTop: 18 }}>Potongan kehadiran</h3>
-      <div className="note tiny">Periode gaji: tanggal 27 bulan sebelumnya – 26 bulan berjalan. Dasar potongan adalah <b>Tunjangan Kehadiran</b>, dan total potongan paling banyak sebesar tunjangan kehadiran.<br />
-        • <b>Keterlambatan</b>: per hari, ≤ 20 menit tanpa potongan, lalu Rp25.000 per 20 menit berikutnya (21–40 menit = Rp25.000, 41–60 = Rp50.000, dst).<br />
-        • <b>Ketidakhadiran</b>: tunjangan kehadiran ÷ hari kerja periode, dikali hari izin & alpa (100%) dan sakit (50%).</div>
-      <label>Catatan kaki slip gaji</label><input value={s.slip_catatan} onChange={(e) => set('slip_catatan', e.target.value)} />
-      <button className="btn" onClick={simpan}><Ikon n="check" />Simpan Pengaturan Payroll</button>
-    </div>
-  );
-}
-
 /* ---------------- IMPOR / MIGRASI DATA GAJI DARI EXCEL ---------------- */
 const KOLOM_GAJI: [string, string, string[]][] = [
   ['nik', 'NIK', ['nik', 'id', 'nikkaryawan', 'nomorinduk', 'noinduk']],

@@ -14,7 +14,7 @@ import { gagal, i, s } from '@/lib/http';
 import { hariKerjaSeminggu, jadwalHari, liburResmi, logAksi, need, rupiah, type User } from '@/lib/aturan';
 import { setg, setSetting, settingsPublik } from '@/lib/pengaturan';
 import { bendera, hariDalamBulan, periodeAkhir, periodeAwal, periodeSah, uang } from '@/lib/periode';
-import { dendaTelat, hitungKode, kodeHarian, menitTelat, potonganTidakHadir, type RekapHadir } from '@/lib/rekapGaji';
+import { aturanPotongan, dendaTelat, hitungKode, kodeHarian, menitTelat, potonganTidakHadir, type AturanPotongan, type RekapHadir } from '@/lib/rekapGaji';
 import { hitungBPJS, kategoriTER, pph21Tahunan, pph21TER, tarifTER, upahLembur, bulat, type SetelanBpjs } from '@/lib/pph21';
 import { hitungStatus, statusHarian } from '@/lib/statusHarian';
 import { selisihHari, tglWIB } from '@/lib/waktu';
@@ -57,12 +57,12 @@ interface BarisSlip { kode: string; nama: string; jenis: 'pendapatan' | 'potonga
 
 /* Hitung satu slip. status = peta status harian karyawan untuk periode.
    null bila karyawan tidak bekerja di periode tersebut. u = baris users + gaji_karyawan. */
-async function hitungSlip(u: User, per: Baris, prm: Setelan, status: Record<string, string>, rekap: RekapHadir | undefined, telat: Record<string, number>) {
-  const P: string = per.periode, awal = periodeAwal(P), akhir = periodeAkhir(P);
+async function hitungSlip(u: User, per: Baris, prm: Setelan, status: Record<string, string>, rekap: RekapHadir | undefined, telat: Record<string, number>, ap: AturanPotongan) {
+  const P: string = per.periode, awal = periodeAwal(P, ap.tutup), akhir = periodeAkhir(P, ap.tutup);
   const mulai = awal > u.tgl_masuk ? awal : u.tgl_masuk;
   const selesai = u.tgl_keluar && u.tgl_keluar < akhir ? u.tgl_keluar : akhir;
   if (mulai > selesai) return null;
-  const hariKal = hariDalamBulan(P), hariKerja = selisihHari(mulai, selesai) + 1;
+  const hariKal = hariDalamBulan(P, ap.tutup), hariKerja = selisihHari(mulai, selesai) + 1;
   const prorata = bulat(hariKerja / hariKal, 4);
   // hari hadir untuk tunjangan per hari hadir (setengah hari tetap dihitung hadir)
   const n = hitungStatus(status), hadir = n.hadir + n.telat + n.setengah;
@@ -110,18 +110,19 @@ async function hitungSlip(u: User, per: Baris, prm: Setelan, status: Record<stri
 
   /* potongan keterlambatan & ketidakhadiran — dasarnya tunjangan kehadiran, total paling banyak sebesar tunjangan kehadiran yang dibayar */
   const nk = hitungKode(rekap?.kode ?? {});
-  const hariTelat = Object.values(telat).filter((x) => dendaTelat(x) > 0).length;
-  let potTelat = Object.values(telat).reduce((a, x) => a + dendaTelat(x), 0);
-  const tdk = potonganTidakHadir(tkehPenuh, rekap?.hariKerja ?? 0, nk);
+  const hariTelat = Object.values(telat).filter((x) => dendaTelat(x, ap) > 0).length;
+  let potTelat = Object.values(telat).reduce((a, x) => a + dendaTelat(x, ap), 0);
+  const tdk = potonganTidakHadir(tkehPenuh, rekap?.hariKerja ?? 0, nk, ap);
   let potHadir = tdk.total, catatanBatas = '';
-  if (potTelat + potHadir > tkehDibayar) {
+  if (ap.batas && potTelat + potHadir > tkehDibayar) {
     catatanBatas = ` · dibatasi sebesar tunjangan kehadiran ${rupiah(tkehDibayar)}`;
     potTelat = Math.min(potTelat, tkehDibayar);
     potHadir = Math.min(potHadir, tkehDibayar - potTelat);
   }
   tambah('PTELAT', 'Potongan Keterlambatan', 'potongan', potTelat, true,
-    `${hariTelat} hari terlambat > 20 menit (Rp25.000 per 20 menit)` + (potHadir === 0 ? catatanBatas : ''));
-  const ketTdk = [nk.izin && `${nk.izin} izin`, nk.alpa && `${nk.alpa} alpa`, nk.sakit && `${nk.sakit} sakit (50%)`].filter(Boolean).join(' + ');
+    `${hariTelat} hari terlambat > ${ap.bebas} menit (${rupiah(ap.denda)} per ${ap.blok} menit)` + (potHadir === 0 ? catatanBatas : ''));
+  const pr = (n: number, p: number) => (p === 100 ? '' : ` (${p}%)`);
+  const ketTdk = [nk.izin && `${nk.izin} izin${pr(nk.izin, ap.izin)}`, nk.alpa && `${nk.alpa} alpa${pr(nk.alpa, ap.alpa)}`, nk.sakit && `${nk.sakit} sakit${pr(nk.sakit, ap.sakit)}`].filter(Boolean).join(' + ');
   tambah('PHADIR', 'Potongan Ketidakhadiran', 'potongan', potHadir, true,
     `${ketTdk} × ${rupiah(Math.round(tdk.perHari))}/hari (${rupiah(tkehPenuh)} ÷ ${rekap?.hariKerja ?? 0} hari kerja)${catatanBatas}`);
   const potMangkir = potTelat + potHadir;
@@ -179,14 +180,15 @@ async function hitungPeriode(per: Baris, hanyaUser: number | null = null) {
   const prm = await setelanPayroll();
   const users = await q(`SELECT u.*, g.gaji_pokok, g.ptkp, g.ikut_bpjs_kes, g.ikut_bpjs_tk, g.ikut_jp, g.dasar_bpjs, g.dapat_lembur, g.kena_pph21
     FROM users u JOIN gaji_karyawan g ON g.user_id=u.id WHERE g.gaji_pokok > 0` + (hanyaUser ? ' AND u.id=?' : ''), hanyaUser ? [hanyaUser] : []);
-  const dari = periodeAwal(per.periode), sampai = periodeAkhir(per.periode);
+  const ap = await aturanPotongan();
+  const dari = periodeAwal(per.periode, ap.tutup), sampai = periodeAkhir(per.periode, ap.tutup);
   const status = await statusHarian(users, dari, sampai);  // tanggal yang belum lewat berstatus 'luar'
   const rekap = await kodeHarian(users, dari, sampai), telat = await menitTelat(dari, sampai, users.map((u) => Number(u.id)));
   const hasil = { slip: 0, thp: 0, tanpaRekening: [] as string[], dilewati: [] as string[] };
   for (const u of users) {
     await exec('DELETE FROM payroll_slip WHERE periode_id=? AND user_id=?', [per.id, u.id]);
     if (Number(u.aktif) !== 1 && !u.tgl_keluar) { hasil.dilewati.push(u.nama + ' (nonaktif)'); continue; }
-    const sl = await hitungSlip(u, per, prm, status[u.id] ?? {}, rekap[u.id], telat[u.id] ?? {});
+    const sl = await hitungSlip(u, per, prm, status[u.id] ?? {}, rekap[u.id], telat[u.id] ?? {}, ap);
     if (!sl) { hasil.dilewati.push(u.nama + ' (di luar masa kerja)'); continue; }
     await exec(`INSERT INTO payroll_slip (periode_id,user_id,gaji_pokok,prorata,hari_hadir,hari_mangkir,total_pendapatan,total_potongan,
       bruto_pajak,pph21,pph21_metode,iuran_pegawai,bpjs_perusahaan,thp,ptkp,rincian) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,

@@ -119,7 +119,7 @@ export async function unduhRekapDlk(d: Data) {
       const row = ws.getRow(r);
       row.getCell(6).value = tglExcel(p.berangkat); row.getCell(7).value = tglExcel(p.kembali);
       row.getCell(8).value = p.jumlahHari; row.getCell(9).value = p.ketHari; row.getCell(10).value = p.tujuan; row.getCell(11).value = '';
-      row.getCell(12).value = { formula: `H${r}*$D$${0}`, result: p.jumlahHari * 25000 };   // diperbaiki setelah tabel selesai
+      row.getCell(12).value = { formula: `H${r}*$D$${0}`, result: p.jumlahHari * (d.kompensasi ?? 25000) };   // diperbaiki setelah tabel selesai
       for (let c = 2; c <= 13; c++) gaya(row.getCell(c), { rata: c === 10 ? 'left' : 'center', bungkus: c === 10 });
       row.getCell(6).numFmt = row.getCell(7).numFmt = 'd mmmm yyyy'; row.getCell(12).numFmt = RP;
       row.height = 27.75; r++;
@@ -138,7 +138,7 @@ export async function unduhRekapDlk(d: Data) {
   const tt = ws.getCell(r, 13); tt.value = { formula: d.orang.length ? `SUM(M5:M${akhirData})` : '0' }; gaya(tt, { tebal: true, fmt: RP });
   r += 3;
   const kSel = r;   // tabel kecil: kompensasi per hari + rekap per nama
-  ws.getCell(kSel, 3).value = 'Kompensasi per hari'; ws.getCell(kSel, 4).value = 25000;
+  ws.getCell(kSel, 3).value = 'Kompensasi per hari'; ws.getCell(kSel, 4).value = d.kompensasi ?? 25000;
   gaya(ws.getCell(kSel, 3), { isi: KUNING, tebal: true }); gaya(ws.getCell(kSel, 4), { fmt: RP, tebal: true });
   for (let rr = 5; rr <= akhirData; rr++) {
     const c = ws.getCell(rr, 12);
@@ -160,6 +160,7 @@ export async function unduhRekapDlk(d: Data) {
 
 /* ===================== PRESENT ===================== */
 export async function unduhRekapHadir(d: Data) {
+  const pS = d.persen?.sakit ?? 50, pI = d.persen?.izin ?? 100, pA = d.persen?.alpa ?? 100;
   const wb = await buku(), ws = wb.addWorksheet('Present', { views: [{ state: 'frozen', xSplit: 5, ySplit: 7 }] });
   const tgl: string[] = d.tanggal, nT = tgl.length, k0 = 6, kAkhirTgl = k0 + nT - 1;
   const merah = (t: string) => tglKe(t).getDay() === 0 || d.libur.includes(t);
@@ -210,7 +211,7 @@ export async function unduhRekapHadir(d: Data) {
       const rg = `${L(k0)}${r}:${L(kAkhirTgl)}${r}`, C = (i: number) => `${L(kR(i))}${r}`;
       const f: [number, string][] = [[0, `SUM(${rg})`], [1, `COUNTIF(${rg},"PD")`], [2, `COUNTIF(${rg},"S")`], [3, `COUNTIF(${rg},"I")`], [4, `COUNTIF(${rg},"C.K")`],
         [5, `COUNTIF(${rg},"C")`], [6, `COUNTIF(${rg},"A")`], [7, `COUNTIF(${rg},"W")`], [8, `SUM(${C(0)}:${C(7)})`], [10, `${C(2)}+${C(3)}+${C(4)}+${C(5)}+${C(6)}`],
-        [11, `${C(3)}+${C(6)}+${C(2)}`], [13, `IF(${C(12)}="","",${C(12)}/${C(9)})`], [14, `IF(${C(12)}="","",(${C(13)}*${C(2)}*50%)+(${C(13)}*${C(3)}*100%)+(${C(13)}*${C(6)}*100%))`],
+        [11, `${C(3)}+${C(6)}+${C(2)}`], [13, `IF(${C(12)}="","",${C(12)}/${C(9)})`], [14, `IF(${C(12)}="","",(${C(13)}*${C(2)}*${pS}%)+(${C(13)}*${C(3)}*${pI}%)+(${C(13)}*${C(6)}*${pA}%))`],
         [17, `IF(${C(15)}="","",${C(15)}+N(${C(16)})-${C(5)})`]];
       for (const [i, fm] of f) row.getCell(kR(i)).value = { formula: fm };
       row.getCell(kR(9)).value = u.hariKerja;
@@ -230,8 +231,8 @@ export async function unduhRekapHadir(d: Data) {
   for (const u of d.direksi) baris(u, true);
   for (const u of d.karyawan) baris(u, false);
   r++;
-  const cat = ['Catatan :', '1    : Hadir', 'PD  : Perjalanan Dinas', 'W    : WFH', 'S    : Sakit (potongan 50%)', 'I     : Izin (potongan 100%)', 'C    : Cuti Tahunan',
-    'C.K : Cuti Khusus / cuti lain', 'A    : Alfa (potongan 100%)', 'Kosong / merah: libur, belum terjadi, atau belum bekerja. Tunjangan Kehadiran diisi HC, potongan terhitung otomatis.'];
+  const cat = ['Catatan :', '1    : Hadir', 'PD  : Perjalanan Dinas', 'W    : WFH', `S    : Sakit (potongan ${pS}%)`, `I     : Izin (potongan ${pI}%)`, 'C    : Cuti Tahunan',
+    'C.K : Cuti Khusus / cuti lain', `A    : Alfa (potongan ${pA}%)`, 'Kosong / merah: libur, belum terjadi, atau belum bekerja. Tunjangan Kehadiran diisi HC, potongan terhitung otomatis.'];
   for (const t of cat) { ws.getCell(r, 2).value = t; ws.getCell(r, 2).font = { name: 'Calibri', size: 10, bold: t === 'Catatan :' }; r++; }
   ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
   await unduh(wb, `rekap-kehadiran-${d.periode}.xlsx`);
