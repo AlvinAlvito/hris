@@ -27,6 +27,13 @@ export function angka(n: number) { return Math.round(+n || 0).toString().replace
 export function jamKerjaTeks(m: number) { return Math.floor(m / 60) + 'j' + (m % 60 ? ' ' + (m % 60) + 'm' : ''); }
 export function masaKerjaTeks(bl: number) { return Math.floor(bl / 12) + 'th ' + (bl % 12) + 'bl'; }
 export function km(m: number) { return (m / 1000).toFixed(2).replace('.', ',') + ' km'; }
+/* rentang periode gaji: 27 bulan sebelumnya – 26 bulan itu, mis. "27 Okt – 26 Nov 2026" */
+export function rentangPeriodeGaji(p?: string | null) {
+  if (!p) return '';
+  const [th, bl] = p.split('-').map(Number), blLalu = bl === 1 ? 12 : bl - 1, thLalu = bl === 1 ? th - 1 : th;
+  const pendek = (b: number) => NAMA_BULAN[b - 1].slice(0, 3);
+  return `27 ${pendek(blLalu)}${thLalu !== th ? ' ' + thLalu : ''} – 26 ${pendek(bl)} ${th}`;
+}
 export function periodeTeks(p?: string | null) { if (!p) return '-'; const a = p.split('-'); return NAMA_BULAN[+a[1] - 1] + ' ' + a[0]; }
 export function jarakMeter(la1: number, lo1: number, la2: number, lo2: number) {
   const R = 6371000, r = Math.PI / 180, dLa = (la2 - la1) * r, dLo = (lo2 - lo1) * r;

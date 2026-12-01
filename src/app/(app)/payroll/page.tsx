@@ -7,7 +7,7 @@ import { Ikon } from '@/components/Ikon';
 import { InputUang, Sakelar, useLihatSlip } from '@/components/Keuangan';
 import { api } from '@/lib/klien/api';
 import { keExcel } from '@/lib/klien/excel';
-import { periodeTeks, rupiah, todayStr } from '@/lib/klien/format';
+import { periodeTeks, rentangPeriodeGaji, rupiah, todayStr } from '@/lib/klien/format';
 
 type Data = Record<string, any>;
 const TAB: [string, string, string][] = [['periode', 'calculator', 'Periode Gaji'], ['gaji', 'users', 'Data Gaji'], ['komponen', 'layers', 'Komponen'],
@@ -54,7 +54,7 @@ function TabPeriode() {
           <th className="r">BPJS Perusahaan</th><th>Dihitung</th><th>Final</th><th /></tr></thead><tbody>
           {l.map((p) => (
             <tr key={p.id} style={{ cursor: 'pointer', background: p.periode === pilih ? 'var(--primary-soft)' : undefined }} onClick={() => setPilih(p.periode)}>
-              <td><b>{periodeTeks(p.periode)}</b></td>
+              <td><b>{periodeTeks(p.periode)}</b><div className="tiny muted">{rentangPeriodeGaji(p.periode)}</div></td>
               <td>{p.status === 'final' ? <span className="badge b-green"><Ikon n="lock" />Final</span> : <span className="badge b-amber">Draf</span>}</td>
               <td className="r">{p.jumlahSlip}</td><td className="r num"><b>{rupiah(p.totalThp)}</b></td><td className="r num">{rupiah(p.totalPph)}</td>
               <td className="r num">{rupiah(p.totalBpjsPerusahaan)}</td>
@@ -126,7 +126,7 @@ function DetailPeriode({ p, hitung, segarkan }: { p: string; hitung: (p: string)
     <div className="kpis">{kpi.map(([ic, k, v, w]) => <div key={k} className={'kpi ' + w}><div className="ico"><Ikon n={ic} /></div><div className="v" style={{ fontSize: 22 }}>{v}</div><div className="k">{k}</div></div>)}</div>
     <div className="card">
       <div className="page-head" style={{ margin: 0 }}>
-        <h3 style={{ margin: 0 }}><Ikon n="file-spreadsheet" />Slip {periodeTeks(p)} {final ? <span className="badge b-green"><Ikon n="lock" />Final oleh {per.finalOleh}</span>
+        <h3 style={{ margin: 0 }}><Ikon n="file-spreadsheet" />Slip {periodeTeks(p)} <span className="tiny muted" style={{ fontWeight: 500 }}>({rentangPeriodeGaji(p)})</span> {final ? <span className="badge b-green"><Ikon n="lock" />Final oleh {per.finalOleh}</span>
           : <span className="badge b-amber">Draf — belum terlihat karyawan</span>}</h3>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {!final && <><button className="btn ghost sm auto" onClick={() => hitung(p)}><Ikon n="repeat" />Hitung ulang</button>
@@ -206,6 +206,9 @@ function TabGaji() {
     <div className="card">
       <div className="page-head" style={{ margin: 0 }}><h3 style={{ margin: 0 }}><Ikon n="users" />Data Gaji Karyawan</h3>
         <input placeholder="Cari nama…" style={{ width: 220 }} value={cari} onChange={(e) => setCari(e.target.value)} /></div>
+      <div className="row" style={{ marginTop: 12, flexWrap: 'wrap' }}>
+        <button className="btn sm ghost auto" onClick={() => bukaSheet(<ImportGaji selesai={muat} />, { besar: true })}><Ikon n="upload" />Import Excel (migrasi data gaji)</button>
+        <button className="btn sm ghost auto" onClick={() => templateGaji(gaji ?? []).catch(galat)}><Ikon n="download" />Template Excel</button></div>
       {belum > 0 && <div className="warn" style={{ marginTop: 12 }}>{belum} karyawan belum punya data gaji dan belum ikut payroll.</div>}
       {!gaji ? <div className="skel" style={{ height: 160, marginTop: 12 }} /> : (
         <div className="tblwrap"><table><thead><tr><th>Karyawan</th><th>PTKP</th><th className="r">Gaji pokok</th>
@@ -339,12 +342,124 @@ function TabTarif() {
       <h3 style={{ marginTop: 18 }}>BPJS Ketenagakerjaan</h3>
       <div className="grid-3" style={{ gap: 12 }}>{f('jht_p', 'JHT perusahaan (%)')}{f('jht_k', 'JHT karyawan (%)')}{f('jkk', 'JKK (%)', '0,24–1,74% sesuai tingkat risiko')}
         {f('jkm', 'JKM (%)')}{f('jp_p', 'JP perusahaan (%)')}{f('jp_k', 'JP karyawan (%)')}{f('jp_batas', 'Batas upah JP (Rp)', 'Mulai Maret 2026: 11.086.300', '1')}</div>
-      <h3 style={{ marginTop: 18 }}>Lembur & kehadiran</h3>
-      <div className="grid-3" style={{ gap: 12 }}>{f('lembur_pembagi', 'Pembagi upah sejam', 'PP 35/2021: 1/173', '1')}{f('hari_kerja_sebulan', 'Hari kerja per bulan', 'untuk potongan tidak hadir', '1')}
-        <div><label>Potong gaji bila mangkir</label><select value={String(s.potong_mangkir ? 1 : 0)} onChange={(e) => set('potong_mangkir', +e.target.value)}>
-          <option value="0">Tidak</option><option value="1">Ya — (gaji pokok + tunjangan tetap) ÷ hari kerja × hari mangkir</option></select></div></div>
+      <h3 style={{ marginTop: 18 }}>Tarif lembur</h3>
+      <div className="grid-3" style={{ gap: 12 }}>{f('lembur_jam_pertama', 'Lembur biasa — jam pertama (Rp)', '', '1000')}{f('lembur_jam_berikut', 'Lembur biasa — per jam berikutnya (Rp)', '', '1000')}
+        {f('lembur_maks_jam', 'Maksimal jam per lembur', '', '1')}{f('lembur_event_onsite', 'Event online — on site (Rp/jam)', 'event online hari Minggu', '1000')}
+        {f('lembur_event_rumah', 'Event online — di rumah (Rp/jam)', 'event online hari Minggu', '1000')}</div>
+      <div className="note tiny" style={{ marginTop: 10 }}>Lembur dibayar di periode tanggal <b>disetujui</b>. Karyawan memilih jenis lembur saat mengajukan; lembur lebih dari batas jam dibayar sebatas maksimal.</div>
+      <h3 style={{ marginTop: 18 }}>Potongan kehadiran</h3>
+      <div className="note tiny">Periode gaji: tanggal 27 bulan sebelumnya – 26 bulan berjalan. Dasar potongan adalah <b>Tunjangan Kehadiran</b>, dan total potongan paling banyak sebesar tunjangan kehadiran.<br />
+        • <b>Keterlambatan</b>: per hari, ≤ 20 menit tanpa potongan, lalu Rp25.000 per 20 menit berikutnya (21–40 menit = Rp25.000, 41–60 = Rp50.000, dst).<br />
+        • <b>Ketidakhadiran</b>: tunjangan kehadiran ÷ hari kerja periode, dikali hari izin & alpa (100%) dan sakit (50%).</div>
       <label>Catatan kaki slip gaji</label><input value={s.slip_catatan} onChange={(e) => set('slip_catatan', e.target.value)} />
       <button className="btn" onClick={simpan}><Ikon n="check" />Simpan Pengaturan Payroll</button>
     </div>
   );
+}
+
+/* ---------------- IMPOR / MIGRASI DATA GAJI DARI EXCEL ---------------- */
+const KOLOM_GAJI: [string, string, string[]][] = [
+  ['nik', 'NIK', ['nik', 'id', 'nikkaryawan', 'nomorinduk', 'noinduk']],
+  ['nama', 'Nama', ['nama', 'namakaryawan', 'namalengkap', 'namapegawai']],
+  ['gajiPokok', 'Gaji Pokok', ['gajipokok', 'gapok', 'gaji']],
+  ['tkeh', 'Tunjangan Kehadiran', ['tunjangankehadiran', 'tunjkehadiran', 'tkehadiran', 'kehadiran']],
+  ['tjab', 'Tunjangan Jabatan', ['tunjanganjabatan', 'tunjjabatan', 'tjabatan']],
+  ['tlain', 'Tunjangan Lainnya', ['tunjanganlainnya', 'tunjlainnya', 'tunjanganlain', 'tunjanganlainlain', 'tunjlain', 'lainnya']],
+  ['ptkp', 'Status PTKP', ['statusptkp', 'ptkp']],
+  ['bankNama', 'Nama Bank', ['namabank', 'bank']],
+  ['bankRekening', 'Nomor Rekening', ['nomorrekening', 'norekening', 'norek', 'rekening', 'nomorrekeningbank', 'norekbank', 'nomorrek']],
+  ['bankAtasNama', 'Nama Rekening', ['namarekening', 'atasnama', 'namapemilikrekening', 'namarekeningbank', 'namapemilik', 'pemilikrekening']],
+];
+const judulNormal = (t: unknown) => String(t ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+async function templateGaji(gaji: Data[]) {
+  const XLSX = await import('xlsx');
+  const isi = gaji.filter((g) => g.aktif && g.role !== 'direktur').map((g) => [g.nik, g.nama, g.terdaftar ? g.gajiPokok : '', '', '', '', g.terdaftar ? g.ptkp : '',
+    g.bankNama || '', g.bankRekening || '', '']);
+  const ws = XLSX.utils.aoa_to_sheet([KOLOM_GAJI.map((k) => k[1]), ...isi]);
+  ws['!cols'] = KOLOM_GAJI.map((k) => ({ wch: Math.max(14, k[1].length + 4) }));
+  // nomor rekening & NIK sebagai teks agar digit panjang tidak hilang
+  for (let r = 1; r <= isi.length; r++) for (const c of [0, 8]) { const a = XLSX.utils.encode_cell({ r, c }); if (ws[a]) { ws[a].t = 's'; ws[a].v = String(ws[a].v); } }
+  const pet = XLSX.utils.aoa_to_sheet([['Kolom', 'Keterangan'],
+    ['NIK', 'Dipakai untuk mencocokkan karyawan. Bila kosong, dicocokkan dengan Nama.'], ['Gaji Pokok, Tunjangan …', 'Angka rupiah per bulan, boleh memakai titik (4.500.000).'],
+    ['Status PTKP', 'TK/0, TK/1, TK/2, TK/3, K/0, K/1, K/2, K/3'], ['Nomor Rekening', 'Format kolom Teks agar angka panjang tidak berubah.'],
+    ['Sel kosong', 'Tidak mengubah data yang sudah ada.'], ['Judul kolom', 'Boleh memakai file HRD sendiri selama judul kolomnya mirip (mis. "Gapok", "No Rek", "Atas Nama").']]);
+  pet['!cols'] = [{ wch: 24 }, { wch: 90 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Data Gaji'); XLSX.utils.book_append_sheet(wb, pet, 'Petunjuk');
+  XLSX.writeFile(wb, 'template-data-gaji.xlsx');
+}
+
+function ImportGaji({ selesai }: { selesai: () => void }) {
+  const { tutupSheet, toast, galat } = useAplikasi();
+  const [baris, setBaris] = useState<Data[]>([]), [hasil, setHasil] = useState<Data[] | null>(null);
+  const [proses, setProses] = useState(false), [salah, setSalah] = useState(''), [beres, setBeres] = useState(false), [catatan, setCatatan] = useState<string[]>([]);
+  const periksa = async (file?: File) => {
+    if (!file) return;
+    setSalah(''); setHasil(null); setBeres(false); setProses(true); setCatatan([]);
+    try {
+      const XLSX = await import('xlsx');
+      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+      // lembar pertama yang punya kolom NIK / Nama
+      let rows: unknown[][] = [], iJudul = -1;
+      for (const n of wb.SheetNames) {
+        const r = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[n], { header: 1, defval: '', raw: true });
+        const i = r.slice(0, 15).findIndex((x) => x.some((c) => ['nik', 'nama', 'namakaryawan', 'namalengkap'].includes(judulNormal(c))));
+        if (i >= 0) { rows = r; iJudul = i; break; }
+      }
+      if (iJudul < 0) throw new Error('Kolom "NIK" atau "Nama" tidak ditemukan. Gunakan Template Excel atau samakan judul kolomnya.');
+      const kolom = rows[iJudul].map((c) => KOLOM_GAJI.find((k) => k[2].includes(judulNormal(c)))?.[0] ?? null);
+      const dikenal = [...new Set(kolom.filter(Boolean))] as string[];
+      const cat = [`Kolom terbaca: ${dikenal.map((k) => KOLOM_GAJI.find((x) => x[0] === k)![1]).join(', ')}`];
+      const tak = rows[iJudul].filter((c, j) => String(c).trim() && !kolom[j]).map(String);
+      if (tak.length) cat.push(`Kolom diabaikan: ${tak.join(', ')}`);
+      const data: Data[] = [];
+      rows.slice(iJudul + 1).forEach((r, i) => {
+        if (!r.some((c) => String(c).trim() !== '')) return;
+        const o: Data = { _baris: iJudul + i + 2 };
+        kolom.forEach((k, j) => {
+          if (!k) return;
+          const v = r[j];
+          if (k === 'bankRekening' && typeof v === 'number' && String(Math.round(v)).length > 15) cat.push(`Baris ${o._baris}: nomor rekening terbaca sebagai angka & bisa terpotong — ubah kolomnya menjadi Teks`);
+          o[k] = typeof v === 'number' && ['nik', 'bankRekening'].includes(k) ? String(Math.round(v)) : v;
+        });
+        if (o.nik || o.nama) data.push(o);
+      });
+      if (!data.length) throw new Error('Tidak ada baris data di file.');
+      setCatatan(cat); setBaris(data);
+      const d = await api<{ hasil: Data[] }>('py_gaji_impor', { baris: data, simpan: 0 });
+      setHasil(d.hasil);
+    } catch (e) { setSalah(e instanceof Error ? e.message : 'File tidak bisa dibaca'); }
+    setProses(false);
+  };
+  const simpan = async () => {
+    setProses(true);
+    try {
+      const d = await api<{ hasil: Data[]; jumlahUbah: number }>('py_gaji_impor', { baris, simpan: 1 });
+      setHasil(d.hasil); setBeres(true); toast(`${d.jumlahUbah} karyawan diperbarui`); selesai();
+    } catch (e) { galat(e); }
+    setProses(false);
+  };
+  const n = (a: string) => (hasil ?? []).filter((x) => x.aksi === a).length;
+  return (<>
+    <h3><Ikon n="upload" />Import / Migrasi Data Gaji</h3>
+    <div className="note tiny">Mengisi <b>gaji pokok, tunjangan kehadiran, tunjangan jabatan, tunjangan lainnya, status PTKP</b>, serta <b>nama bank, nomor rekening, nama rekening</b> sekaligus dari Excel.
+      Karyawan dicocokkan lewat NIK (atau nama). Sel kosong tidak mengubah data. Semua perubahan diperiksa dulu sebelum disimpan dan tercatat di log.</div>
+    {!beres && <label className="dn-unggah" style={{ marginTop: 12 }}><Ikon n="upload" /><span>{proses ? 'Membaca…' : 'Pilih file Excel (.xlsx / .xls / .csv)'}</span>
+      <input type="file" hidden accept=".xlsx,.xls,.csv" onChange={(e) => { periksa(e.target.files?.[0]); e.target.value = ''; }} /></label>}
+    {salah && <div className="err" style={{ marginTop: 10 }}>{salah}</div>}
+    {catatan.length > 0 && <div className="tiny muted" style={{ marginTop: 8 }}>{catatan.map((c, i) => <div key={i}>{c}</div>)}</div>}
+    {hasil && <>
+      <div className="row" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
+        <span className="badge b-blue">{n('ubah')} {beres ? 'diperbarui' : 'akan diperbarui'}</span><span className="badge b-gray">{n('sama')} tanpa perubahan</span>
+        {n('gagal') > 0 && <span className="badge b-red">{n('gagal')} dilewati</span>}</div>
+      <div className="tblwrap" style={{ marginTop: 8, maxHeight: 420 }}><table><thead><tr><th>Baris</th><th>Karyawan</th><th>Perubahan</th></tr></thead><tbody>
+        {hasil.map((h, i) => <tr key={i}><td>{h.baris}</td><td><b>{h.nama}</b>{h.nik && <div className="tiny muted">{h.nik}</div>}</td>
+          <td className="tiny">{h.aksi === 'gagal' ? <span className="red-teks">{h.pesan}</span> : h.aksi === 'sama' ? <span className="muted">{h.pesan}</span>
+            : (h.perubahan as string[]).map((p, j) => <div key={j}>{p}</div>)}</td></tr>)}
+      </tbody></table></div>
+      {!beres && <button className="btn" disabled={proses || !n('ubah')} onClick={simpan}><Ikon n="check" />{proses ? 'Menyimpan…' : `Simpan ${n('ubah')} perubahan`}</button>}
+    </>}
+    <button className="btn ghost" onClick={tutupSheet}>{beres ? 'Selesai' : 'Batal'}</button>
+  </>);
 }

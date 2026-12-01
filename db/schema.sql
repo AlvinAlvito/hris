@@ -202,6 +202,7 @@ CREATE TABLE IF NOT EXISTS pengajuan (
   jam_mulai     TIME NULL,               -- lembur; jam sebenarnya untuk lupa clock in / out; perkiraan tiba untuk izin terlambat
   jam_selesai   TIME NULL,
   menit         INT NOT NULL DEFAULT 0,  -- durasi lembur yang diajukan
+  jenis_lembur  ENUM('biasa','event_onsite','event_rumah') NOT NULL DEFAULT 'biasa',  -- tarif lembur (event online hari Minggu: on site / di rumah)
   alasan        VARCHAR(1000) NOT NULL DEFAULT '',
   bukti_link    VARCHAR(1000) NOT NULL DEFAULT '',
   dibuat_oleh   VARCHAR(150) NOT NULL DEFAULT '',  -- diisi bila dibuat HC / Super Admin atas nama karyawan
@@ -1044,7 +1045,9 @@ WHERE NOT EXISTS (SELECT 1 FROM shift WHERE nama='Shift Malam');
 
 -- komponen gaji bawaan (bisa diubah / ditambah di menu Payroll)
 INSERT IGNORE INTO komponen_gaji (kode,nama,jenis,hitung,kena_pajak,masuk_bpjs,urut) VALUES
+  ('TKEH','Tunjangan Kehadiran','tunjangan','bulanan',1,0,5),
   ('TJAB','Tunjangan Jabatan','tunjangan','bulanan',1,1,10),
+  ('TLAIN','Tunjangan Lainnya','tunjangan','bulanan',1,0,15),
   ('TKOM','Tunjangan Komunikasi','tunjangan','bulanan',1,0,20),
   ('TMKN','Uang Makan','tunjangan','per_hadir',1,0,30),
   ('TTRP','Uang Transport','tunjangan','per_hadir',1,0,40),

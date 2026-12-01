@@ -75,7 +75,7 @@ export async function pengajuanRow(x: Baris) {
     id: x.id, userId: x.user_id, nama: x.nama ?? '', nik: x.nik ?? '', cabang: x.cabang_nama ?? '',
     jenis: x.jenis, jenisLabel: labelJenis(x.jenis), tanggal: x.tanggal, tanggal2: x.tanggal2,
     shiftId: x.shift_id, shiftNama: sh?.nama ?? '', jamMulai: jam5(x.jam_mulai), jamSelesai: jam5(x.jam_selesai),
-    menit: x.menit, alasan: x.alasan, buktiLink: x.bukti_link ?? '', status: x.status, dibuatOleh: x.dibuat_oleh ?? '', rekomendasi: x.rekomendasi, perekomendasi: x.perekomendasi,
+    menit: x.menit, jenisLembur: x.jenis_lembur ?? 'biasa', alasan: x.alasan, buktiLink: x.bukti_link ?? '', status: x.status, dibuatOleh: x.dibuat_oleh ?? '', rekomendasi: x.rekomendasi, perekomendasi: x.perekomendasi,
     catatanRekomendasi: x.catatan_rekomendasi, approver: x.approver, catatanHr: x.catatan_hr,
     jadwalSebelum: x.jadwal_sebelum, jadwalSesudah: x.jadwal_sesudah, tglAjukan: x.created_at, tglPutusan: x.tgl_putusan,
   };

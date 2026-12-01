@@ -242,7 +242,7 @@ function FormKaryawan({ u, list, cabang, org, selesai, awal, dariLamaran }: { u:
       if (dariLamaran && r.id) await api('rk_tautkan_karyawan', { id: dariLamaran.lamaranId, userId: r.id }, true).catch(() => {});
       const uid = r.id || u?.id;
       if (bolehGaji && gaji && gajiUbah && uid) {
-        try { await api('py_gaji_ringkas_simpan', { userId: uid, gajiPokok: gaji.gajiPokok || '0', komponen: gaji.nominal }); }
+        try { await api('py_gaji_ringkas_simpan', { userId: uid, gajiPokok: gaji.gajiPokok || '0', ptkp: gaji.ptkp, komponen: gaji.nominal }); }
         catch (e) { tutupSheet(); selesai(); toast('Data karyawan tersimpan, tetapi data gaji gagal disimpan: ' + (e instanceof Error ? e.message : String(e)), true); return; }
       }
       tutupSheet(); toast(r.pesan + (bolehGaji && gajiUbah ? ' · gaji diperbarui' : '')); selesai();
@@ -311,11 +311,14 @@ function FormKaryawan({ u, list, cabang, org, selesai, awal, dariLamaran }: { u:
         {!gaji ? <div className="skel" style={{ height: 60 }} /> : (<>
           <label>Gaji pokok per bulan (Rp)</label>
           <input inputMode="numeric" value={formatRp(gaji.gajiPokok)} onChange={(e) => setGajiPokok(e.target.value)} placeholder="mis. 4.500.000" />
+          <label>Status PTKP <span className="tiny muted">(TK = tidak kawin, K = kawin, angka = tanggungan)</span></label>
+          <select value={gaji.ptkp} onChange={(e) => { setGaji((g) => g && ({ ...g, ptkp: e.target.value })); setGajiUbah(true); }}>
+            {['TK/0', 'TK/1', 'TK/2', 'TK/3', 'K/0', 'K/1', 'K/2', 'K/3'].map((x) => <option key={x}>{x}</option>)}</select>
           {gaji.komponen.map((k: Data) => (<div key={k.id}>
             <label>{k.nama} (Rp) <span className="tiny muted">{k.jenis === 'potongan' ? 'potongan' : 'tunjangan'}{k.hitung === 'per_hadir' ? ' · per hari hadir' : ' · per bulan'}</span></label>
             <input inputMode="numeric" value={formatRp(gaji.nominal[k.id])} onChange={(e) => setKomp(k.id, e.target.value)} placeholder="0" /></div>))}
           <div className="tiny muted" style={{ marginTop: 6 }}>Tersambung dengan menu Payroll. Kosongkan komponen yang tidak didapat.
-            Status PTKP, kepesertaan BPJS, dan lembur diatur di menu Payroll → Data Gaji.
+            Kepesertaan BPJS, PPh 21, dan hak lembur diatur di menu Payroll → Data Gaji.
             {gaji.diubahOleh && <> Terakhir diubah oleh <b>{gaji.diubahOleh}</b>{gaji.diubahPada && ' · ' + tglPendek(String(gaji.diubahPada).slice(0, 10))}.</>}</div></>)}
       </>)}
       <div className="sep" />

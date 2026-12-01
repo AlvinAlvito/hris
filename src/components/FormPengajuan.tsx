@@ -147,13 +147,13 @@ export function FormLembur({ selesai }: { selesai: Selesai }) {
   const [tgl, setTgl] = useState(todayStr());
   const [a, setA] = useState('17:00');
   const [b, setB] = useState('20:00');
-  const [alasan, setAlasan] = useState('');
+  const [alasan, setAlasan] = useState(''), [jenisLembur, setJenisLembur] = useState('biasa');
   const [buktiLink, setBuktiLink] = useState(''), [buktiFile, setBuktiFile] = useState<File | null>(null);
   const [kirim, setKirim] = useState(false);
   const ajukan = async () => {
     setKirim(true);
     try {
-      const r = await api<{ pesan: string }>('pengajuan_ajukan', { jenis: 'lembur', tanggal: tgl, jamMulai: a, jamSelesai: b, alasan: alasan.trim(), buktiLink: buktiLink.trim(), buktiFile: await dataBukti(buktiFile) });
+      const r = await api<{ pesan: string }>('pengajuan_ajukan', { jenis: 'lembur', tanggal: tgl, jamMulai: a, jamSelesai: b, jenisLembur, alasan: alasan.trim(), buktiLink: buktiLink.trim(), buktiFile: await dataBukti(buktiFile) });
       tutupSheet(); toast(r.pesan); selesai();
     } catch (e) { galat(e); setKirim(false); }
   };
@@ -162,10 +162,16 @@ export function FormLembur({ selesai }: { selesai: Selesai }) {
       <h3>Ajukan Lembur</h3>
       <label>Tanggal lembur</label><input type="date" value={tgl} onChange={(e) => setTgl(e.target.value)} />
       <div className="tiny muted" style={{ marginTop: 4 }}>Bisa diajukan sampai 90 hari setelah tanggal lembur.</div>
+      <label>Jenis lembur</label>
+      <select value={jenisLembur} onChange={(e) => setJenisLembur(e.target.value)}>
+        <option value="biasa">Lembur biasa</option>
+        <option value="event_onsite">Event online (hari Minggu) — di lokasi / on site</option>
+        <option value="event_rumah">Event online (hari Minggu) — dari rumah</option></select>
       <div className="row">
         <div><label>Jam mulai</label><input type="time" value={a} onChange={(e) => setA(e.target.value)} /></div>
         <div><label>Jam selesai</label><input type="time" value={b} onChange={(e) => setB(e.target.value)} /></div>
       </div>
+      <div className="tiny muted" style={{ marginTop: 4 }}>Maksimal 8 jam per pengajuan.</div>
       <label>Alasan</label>
       <textarea maxLength={1000} value={alasan} onChange={(e) => setAlasan(e.target.value)} placeholder="mis. input nilai OSN" />
       <InputBuktiPengajuan link={buktiLink} setLink={setBuktiLink} file={buktiFile} setFile={setBuktiFile} />

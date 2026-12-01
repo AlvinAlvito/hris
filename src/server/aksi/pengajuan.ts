@@ -138,15 +138,17 @@ export const aksiPengajuan: KumpulanAksi = {
     if (jenis === 'lembur') { if (tgl < tambahHari(hariIni, -90)) gagal('Pengajuan lembur paling lambat 90 hari setelah tanggal lembur'); }
     else if (tgl < tambahHari(hariIni, -7)) gagal('Pengajuan hanya bisa untuk 7 hari terakhir');
 
-    let jamA: string | null = null, jamB: string | null = null, menit = 0, sebelum = '', sesudah = '';
+    let jamA: string | null = null, jamB: string | null = null, menit = 0, sebelum = '', sesudah = '', jenisLembur = 'biasa';
     if (jenis === 'lembur') {
       jamA = s(m, 'jamMulai'); jamB = s(m, 'jamSelesai');
       if (!POLA_JAM.test(jamA) || !POLA_JAM.test(jamB)) gagal('Jam lembur tidak sah');
       let d = Math.round((epoch('2000-01-01', jamB) - epoch('2000-01-01', jamA)) / 60);
       if (d <= 0) d += 1440;
-      if (d > 720) gagal('Durasi lembur tidak wajar (maksimal 12 jam)');
+      if (d > 480) gagal('Lembur maksimal 8 jam per pengajuan');
+      jenisLembur = s(m, 'jenisLembur', 'biasa');
+      if (!['biasa', 'event_onsite', 'event_rumah'].includes(jenisLembur)) gagal('Jenis lembur tidak sah');
       menit = d; jamA += ':00'; jamB += ':00';
-      sesudah = 'Lembur ' + jamTeks(menit);
+      sesudah = 'Lembur ' + jamTeks(menit) + (jenisLembur === 'event_onsite' ? ' · event online (on site)' : jenisLembur === 'event_rumah' ? ' · event online (di rumah)' : '');
     } else {
       // jam sebenarnya (lupa clock in / out) atau perkiraan jam tiba (izin terlambat)
       const jam = s(m, 'jam');
@@ -179,8 +181,8 @@ export const aksiPengajuan: KumpulanAksi = {
       AND status IN ('Menunggu Rekomendasi','Menunggu HR')`, [u.id, tgl, jenis]);
     if (ada) gagal('Sudah ada pengajuan sejenis yang masih berjalan untuk tanggal itu');
     const status = (await perluRekomendasi(u)) ? 'Menunggu Rekomendasi' : 'Menunggu HR';
-    const ins = await exec(`INSERT INTO pengajuan (user_id,jenis,tanggal,jam_mulai,jam_selesai,menit,alasan,status,jadwal_sebelum,jadwal_sesudah)
-      VALUES (?,?,?,?,?,?,?,?,?,?)`, [u.id, jenis, tgl, jamA, jamB, menit, alasan, status, sebelum, sesudah]);
+    const ins = await exec(`INSERT INTO pengajuan (user_id,jenis,tanggal,jam_mulai,jam_selesai,menit,jenis_lembur,alasan,status,jadwal_sebelum,jadwal_sesudah)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?)`, [u.id, jenis, tgl, jamA, jamB, menit, jenisLembur, alasan, status, sebelum, sesudah]);
     const buktiLink = await simpanBuktiPengajuan(m, u, 'pengajuan', ins.insertId);
     if (buktiLink) await exec('UPDATE pengajuan SET bukti_link=? WHERE id=?', [buktiLink, ins.insertId]);
     await logAksi(u.id, 'ajukan_' + jenis, tgl);

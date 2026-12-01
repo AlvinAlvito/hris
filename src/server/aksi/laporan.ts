@@ -7,6 +7,7 @@ import { statusHarian } from '@/lib/statusHarian';
 import { epoch, hariIso, jamWIB, POLA_TGL, tambahHari, tglWIB } from '@/lib/waktu';
 import type { KumpulanAksi } from '../daftar';
 import { hasilHalaman, paramHalaman, polaCari } from '@/lib/paginasi';
+import { dendaTelat, kodeHarian, menitTelat } from '@/lib/rekapGaji';
 
 /* periode rekap finance: 27 bulan lalu – 26 bulan ini (sama dengan rekap keterlambatan) */
 function periodeFinance(periode: string) {
@@ -187,10 +188,7 @@ export const aksiLaporan: KumpulanAksi = {
     const libur: string[] = [];
     for (const t of tanggal) if (await liburResmi(t)) libur.push(t);
     const users = await q(`SELECT id, nik, nama, dept, role FROM users WHERE aktif=1 OR (tgl_keluar IS NOT NULL AND tgl_keluar >= ?) ORDER BY dept, nama`, [dari]);
-    const menit: Record<number, Record<string, number>> = {};
-    for (const r of await q(`SELECT user_id, tanggal, menit_telat FROM absensi WHERE tanggal BETWEEN ? AND ? AND terlambat=1 AND telat_diizinkan=0
-      AND approval<>'ditolak' AND in_time IS NOT NULL AND jam_mode<>'fleksibel'`, [dari, sampai])) (menit[r.user_id] ??= {})[r.tanggal] = Number(r.menit_telat);
-    const denda = (x: number) => (x <= 20 ? 0 : Math.ceil((x - 20) / 20) * 25000);
+    const menit = await menitTelat(dari, sampai), denda = dendaTelat;
     const karyawan = users.filter((u) => u.role !== 'direktur').map((u) => {
       const mm = menit[u.id] ?? {}, nilaiHari = Object.values(mm);
       return { nik: u.nik, nama: u.nama, divisi: u.dept, menit: mm, totalMenit: nilaiHari.reduce((a, x) => a + x, 0), potongan: nilaiHari.reduce((a, x) => a + denda(x), 0) };
@@ -204,7 +202,7 @@ export const aksiLaporan: KumpulanAksi = {
     await need(['admin']);
     const periode = s(m, 'periode'), { dari, sampai } = periodeFinance(periode), dasar = s(m, 'dasar') === 'tanggal' ? 'tanggal' : 'disetujui';
     const kolom = dasar === 'tanggal' ? 'p.tanggal' : 'DATE(p.tgl_putusan)';
-    const rows = await q(`SELECT p.user_id, u.nama, u.dept, u.jabatan, p.tanggal, p.jam_mulai, p.jam_selesai, p.menit, p.alasan, p.approver, p.tgl_putusan
+    const rows = await q(`SELECT p.user_id, u.nama, u.dept, u.jabatan, p.tanggal, p.jam_mulai, p.jam_selesai, p.menit, p.jenis_lembur, p.alasan, p.approver, p.tgl_putusan
       FROM pengajuan p JOIN users u ON u.id=p.user_id WHERE p.jenis='lembur' AND p.status='Disetujui' AND ${kolom} BETWEEN ? AND ?
       ORDER BY u.dept, u.nama, p.tanggal, p.jam_mulai`, [dari, sampai]);
     const orang = new Map<number, Baris>();
@@ -212,10 +210,14 @@ export const aksiLaporan: KumpulanAksi = {
       const o = orang.get(r.user_id) ?? { nama: r.nama, divisi: r.dept, jabatan: r.jabatan, lembur: [] as Baris[] };
       const libur = await liburResmi(r.tanggal);
       o.lembur.push({ tanggal: r.tanggal, hariIso: hariIso(r.tanggal), libur: libur?.nama ?? '', mulai: String(r.jam_mulai ?? '').slice(0, 5), selesai: String(r.jam_selesai ?? '').slice(0, 5),
-        menit: Number(r.menit), alasan: r.alasan, approver: r.approver, disetujui: String(r.tgl_putusan ?? '').slice(0, 10) });
+        menit: Number(r.menit), jenisLembur: r.jenis_lembur || 'biasa', alasan: r.alasan, approver: r.approver, disetujui: String(r.tgl_putusan ?? '').slice(0, 10) });
       orang.set(r.user_id, o);
     }
-    return { periode, dari, sampai, dasar, orang: [...orang.values()] };
+    const tarif: Record<string, number> = {};
+    for (const [k, v] of Object.entries({ lembur_jam_pertama: 15000, lembur_jam_berikut: 10000, lembur_event_onsite: 30000, lembur_event_rumah: 20000, lembur_maks_jam: 8 })) {
+      const x = await setg(k, ''); tarif[k] = x === '' || !Number.isFinite(Number(x)) ? v : Number(x);
+    }
+    return { periode, dari, sampai, dasar, tarif, orang: [...orang.values()] };
   },
 
   /* Rekap perjalanan dinas (DLK) untuk finance: hari DLK disetujui di periode; hari berurutan dengan tujuan sama = satu perjalanan.
@@ -257,33 +259,10 @@ export const aksiLaporan: KumpulanAksi = {
     const { karyawan, direksi } = await karyawanFinance(dari);
     const libur: string[] = [];
     for (const t of tanggal) if (await liburResmi(t)) libur.push(t);
-    const peta = await statusHarian(karyawan, dari, sampai);
-    const ids = karyawan.map((u) => Number(u.id)).join(',') || '0';
-    const ket: Record<string, string> = {}, cuti: Record<string, string> = {}, jdw: Record<string, number | null> = {};
-    for (const r of await q(`SELECT user_id, tanggal, jenis FROM ketidakhadiran WHERE status='Disetujui' AND tanggal BETWEEN ? AND ? AND user_id IN (${ids})`, [dari, sampai]))
-      ket[r.user_id + '|' + r.tanggal] = r.jenis;
-    for (const r of await q(`SELECT user_id, jenis, mulai, selesai FROM cuti WHERE status='Disetujui' AND mulai<=? AND selesai>=? AND user_id IN (${ids})`, [sampai, dari]))
-      for (let t = r.mulai > dari ? r.mulai : dari; t <= (r.selesai < sampai ? r.selesai : sampai); t = tambahHari(t, 1)) cuti[r.user_id + '|' + t] = r.jenis;
-    for (const r of await q(`SELECT user_id, tanggal, shift_id FROM jadwal_shift WHERE tanggal BETWEEN ? AND ? AND user_id IN (${ids})`, [dari, sampai]))
-      jdw[r.user_id + '|' + r.tanggal] = r.shift_id;
+    const rekap = await kodeHarian(karyawan, dari, sampai);
     const hasil = [];
     for (const u of karyawan) {
-      const mingguan = await hariLiburMingguan(u), kode: Record<string, string | number> = {};
-      let hariKerja = 0;
-      for (const t of tanggal) {
-        const k = u.id + '|' + t;
-        const bekerja = (!u.tgl_masuk || t >= u.tgl_masuk) && (!u.tgl_keluar || t <= u.tgl_keluar);
-        const liburHari = k in jdw ? jdw[k] === null : mingguan.includes(hariIso(t)) || ((u.jam_mode ?? 'tetap') !== 'shift' && libur.includes(t));
-        if (bekerja && !liburHari) hariKerja++;
-        if (!bekerja || t > hariIni) continue;
-        const st = peta[u.id]?.[t] ?? 'luar', jk = ket[k];
-        if (jk === 'dlk') kode[t] = 'PD';
-        else if (jk === 'wfh') kode[t] = 'W';
-        else if (st === 'hadir' || st === 'telat' || st === 'setengah') kode[t] = 1;
-        else if (st === 'cuti') kode[t] = /tahunan/i.test(cuti[k] ?? '') ? 'C' : 'C.K';
-        else if (st === 'ket') kode[t] = jk === 'sakit' ? 'S' : jk === 'libur' ? '' : 'I';
-        else if (st === 'mangkir') kode[t] = 'A';
-      }
+      const { kode, hariKerja } = rekap[u.id];
       hasil.push({ nik: u.nik, nama: u.nama, jabatan: u.jabatan ?? '', divisi: u.dept ?? '', tglMasuk: u.tgl_masuk ?? '', kode, hariKerja,
         sisaCuti: (await cutiAktif(u)) ? await sisaCuti(u) : null });
     }

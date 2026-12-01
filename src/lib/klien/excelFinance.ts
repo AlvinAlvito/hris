@@ -47,6 +47,19 @@ export async function unduhRekapLembur(d: Data) {
   for (let r = 3; r <= 4; r++) for (let c = 1; c <= 11; c++) gaya(ws.getCell(r, c), { isi: ORANYE, tebal: true, ukuran: 12, bungkus: true });
   ws.getRow(3).height = 30; ws.getRow(4).height = 20;
 
+  // tarif HRD: lembur biasa jam pertama + jam berikutnya; event online per jam (on site / di rumah); jam dibatasi maksimal
+  const T = d.tarif ?? { lembur_jam_pertama: 15000, lembur_jam_berikut: 10000, lembur_event_onsite: 30000, lembur_event_rumah: 20000, lembur_maks_jam: 8 };
+  const TEMPAT: Record<string, string> = { biasa: 'Lembur biasa', event_onsite: 'Event online · on site', event_rumah: 'Event online · di rumah' };
+  const upah = (menit: number, jenis: string) => {
+    const jam = Math.min(menit / 60, T.lembur_maks_jam);
+    return Math.round(jenis === 'event_onsite' ? jam * T.lembur_event_onsite : jenis === 'event_rumah' ? jam * T.lembur_event_rumah
+      : jam <= 1 ? jam * T.lembur_jam_pertama : T.lembur_jam_pertama + (jam - 1) * T.lembur_jam_berikut);
+  };
+  const rumus = (r: number, jenis: string) => {
+    const j = `MIN(G${r},${T.lembur_maks_jam})`;
+    return jenis === 'event_onsite' ? `${j}*${T.lembur_event_onsite}` : jenis === 'event_rumah' ? `${j}*${T.lembur_event_rumah}`
+      : `IF(${j}<=1,${j}*${T.lembur_jam_pertama},${T.lembur_jam_pertama}+(${j}-1)*${T.lembur_jam_berikut})`;
+  };
   let r = 5;
   for (const o of d.orang) {
     const awal = r;
@@ -58,8 +71,8 @@ export async function unduhRekapLembur(d: Data) {
       row.getCell(5).value = l.mulai ? jamExcel(l.mulai) : null; row.getCell(6).value = l.selesai ? jamExcel(l.selesai) : null;
       // MOD agar lembur yang lewat tengah malam (mis. 21:00–00:00) tidak negatif
       row.getCell(7).value = { formula: `MOD(F${r}-E${r},1)*24`, result: l.menit / 60 };
-      row.getCell(8).value = '';
-      row.getCell(9).value = { formula: `15000+(G${r}-1)*10000`, result: 15000 + (l.menit / 60 - 1) * 10000 };
+      row.getCell(8).value = TEMPAT[l.jenisLembur] ?? 'Lembur biasa';
+      row.getCell(9).value = { formula: rumus(r, l.jenisLembur), result: upah(l.menit, l.jenisLembur) };
       row.getCell(11).value = l.alasan;
       for (let c = 1; c <= 11; c++) gaya(row.getCell(c), { ukuran: 12, rata: c === 11 ? 'left' : 'center', bungkus: c === 11 });
       row.getCell(4).numFmt = 'dd/mm/yyyy'; row.getCell(5).numFmt = 'hh:mm'; row.getCell(6).numFmt = 'hh:mm';
@@ -68,7 +81,7 @@ export async function unduhRekapLembur(d: Data) {
     }
     if (r - 1 > awal) { ws.mergeCells(awal, 10, r - 1, 10); ws.mergeCells(awal, 1, r - 1, 1); ws.mergeCells(awal, 2, r - 1, 2); }
     const t = ws.getCell(awal, 10);
-    t.value = { formula: `SUM(I${awal}:I${r - 1})`, result: o.lembur.reduce((a: number, l: Data) => a + 15000 + (l.menit / 60 - 1) * 10000, 0) };
+    t.value = { formula: `SUM(I${awal}:I${r - 1})`, result: o.lembur.reduce((a: number, l: Data) => a + upah(l.menit, l.jenisLembur), 0) };
     gaya(t, { ukuran: 12, fmt: RP, tebal: true });
   }
   if (r > 5) {
@@ -78,8 +91,9 @@ export async function unduhRekapLembur(d: Data) {
     gaya(ws.getCell(r, 11), { isi: KUNING });
     r += 2;
   } else { ws.getCell(r, 1).value = 'Tidak ada lembur disetujui pada periode ini.'; r += 2; }
-  ws.getCell(r, 1).value = 'Catatan: upah = Rp15.000 jam pertama + Rp10.000 per jam berikutnya (rumus rekap HC; ubah sel Upah bila tarif berbeda, mis. hari libur).';
-  ws.getCell(r + 1, 1).value = 'Kolom Tempat Lembur belum dicatat di HRIS, silakan diisi bila diperlukan.';
+  const rp = (n: number) => 'Rp' + n.toLocaleString('id-ID');
+  ws.getCell(r, 1).value = `Catatan: lembur biasa ${rp(T.lembur_jam_pertama)} jam pertama + ${rp(T.lembur_jam_berikut)} per jam berikutnya; event online ${rp(T.lembur_event_onsite)}/jam on site, ${rp(T.lembur_event_rumah)}/jam di rumah; maksimal ${T.lembur_maks_jam} jam per lembur.`;
+  ws.getCell(r + 1, 1).value = 'Tarif sama dengan perhitungan slip gaji di HRIS (diatur di Payroll → Tarif & Kebijakan).';
   ws.getCell(r, 1).font = ws.getCell(r + 1, 1).font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF595959' } };
   ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
   await unduh(wb, `rekap-lembur-${d.periode}.xlsx`);
