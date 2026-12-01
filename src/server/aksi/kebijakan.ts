@@ -49,6 +49,8 @@ export const SPEK_ATURAN: Spek[] = [
   { k: 'jp_p', label: 'Jaminan Pensiun perusahaan (%)', jenis: 'num', min: 0, max: 100, bawaan: 2 },
   { k: 'jp_k', label: 'Jaminan Pensiun karyawan (%)', jenis: 'num', min: 0, max: 100, bawaan: 1 },
   { k: 'jp_batas', label: 'Batas upah Jaminan Pensiun (Rp)', jenis: 'int', min: 0, max: 1000000000, bawaan: 11086300 },
+  { k: 'bpjs_npp', label: 'NPP BPJS Ketenagakerjaan', jenis: 'teks', max: 30, bawaan: '' },
+  { k: 'bpjs_kes_kode', label: 'Kode badan usaha BPJS Kesehatan', jenis: 'teks', max: 30, bawaan: '' },
   { k: 'slip_catatan', label: 'Catatan kaki slip gaji', jenis: 'teks', max: 255, bawaan: '' },
 ];
 

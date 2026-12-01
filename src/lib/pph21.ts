@@ -99,8 +99,9 @@ export function pph21Tahunan(bruto: number, iuran: number, bulan: number, ptkp: 
    upah: dasar upah (gaji pokok + tunjangan tetap, atau dasar manual); p: persentase & batas dari pengaturan */
 export interface SetelanBpjs { bpjs_kes_p: number; bpjs_kes_k: number; bpjs_kes_batas: number; jht_p: number; jht_k: number;
   jkk: number; jkm: number; jp_p: number; jp_k: number; jp_batas: number }
-export function hitungBPJS(upah: number, p: SetelanBpjs, kes: boolean, tk: boolean, jp: boolean) {
-  const dasarKes = Math.min(upah, p.bpjs_kes_batas), dasarJp = Math.min(upah, p.jp_batas);
+/* upahKes = dasar BPJS Kesehatan, upah = dasar BPJS Ketenagakerjaan (JHT, JKK, JKM, JP) */
+export function hitungBPJS(upahKes: number, upah: number, p: SetelanBpjs, kes: boolean, tk: boolean, jp: boolean) {
+  const dasarKes = Math.min(upahKes, p.bpjs_kes_batas), dasarJp = Math.min(upah, p.jp_batas);
   return {
     kesP: kes ? bulat(dasarKes * p.bpjs_kes_p / 100) : 0, kesK: kes ? bulat(dasarKes * p.bpjs_kes_k / 100) : 0,
     jhtP: tk ? bulat(upah * p.jht_p / 100) : 0, jhtK: tk ? bulat(upah * p.jht_k / 100) : 0,

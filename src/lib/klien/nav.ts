@@ -37,6 +37,7 @@ export const NAV: ItemNav[] = [
   { k: 'laplembur', href: '/laporan/lembur', t: 'Laporan Lembur', ic: 'clock', g: 'Laporan', s: penyetuju, siap: true },
   { k: 'lapdinas', href: '/laporan/dinas', t: 'Laporan Dinas Luar Kota', ic: 'map-pin', g: 'Laporan', s: penyetuju, siap: true },
   { k: 'pay', href: '/payroll', t: 'Payroll', ic: 'calculator', g: 'Keuangan', s: adm, siap: true },
+  { k: 'bpjs', href: '/bpjs', t: 'BPJS', ic: 'shield-check', g: 'Keuangan', s: adm, siap: true },
   { k: 'orgk', href: '/organisasi', t: 'Struktur Organisasi', ic: 'network', g: 'Informasi', s: (m) => !adm(m), siap: true },
   { k: 'info', href: '/informasi', t: 'Pengumuman & Libur', ic: 'megaphone', g: 'Informasi', s: () => true, siap: true },
   { k: 'aturan', href: '/aturan', t: 'Aturan & Kebijakan', ic: 'scale', g: 'Sistem', s: adm, siap: true },

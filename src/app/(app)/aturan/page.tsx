@@ -13,7 +13,7 @@ const TAB: [string, string, string, string[]][] = [
   ['potong', 'receipt', 'Potongan Gaji', ['periode_tutup', 'telat_bebas_menit', 'telat_blok_menit', 'telat_denda', 'potong_izin_persen', 'potong_alpa_persen', 'potong_sakit_persen', 'potong_batas_tkeh']],
   ['lembur', 'alarm-clock', 'Lembur', ['lembur_jam_pertama', 'lembur_jam_berikut', 'lembur_event_onsite', 'lembur_event_rumah', 'lembur_maks_jam', 'lembur_min_menit']],
   ['cuti', 'plane', 'Cuti & Dinas', ['jatah_default', 'dlk_kompensasi']],
-  ['bpjs', 'shield-check', 'BPJS & Slip', ['bpjs_kes_p', 'bpjs_kes_k', 'bpjs_kes_batas', 'jht_p', 'jht_k', 'jkk', 'jkm', 'jp_p', 'jp_k', 'jp_batas', 'slip_catatan']],
+  ['bpjs', 'shield-check', 'BPJS & Slip', ['bpjs_kes_p', 'bpjs_kes_k', 'bpjs_kes_batas', 'jht_p', 'jht_k', 'jkk', 'jkm', 'jp_p', 'jp_k', 'jp_batas', 'bpjs_npp', 'bpjs_kes_kode', 'slip_catatan']],
 ];
 const HARI = ['', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
 const durasi = (a: string, b: string) => { const [h1, m1] = a.split(':').map(Number), [h2, m2] = b.split(':').map(Number); return h2 * 60 + m2 - (h1 * 60 + m1); };
@@ -204,6 +204,11 @@ function TabBpjs({ v, set }: P) {
       <Angka v={v} set={set} k="jkk" label="JKK" satuan="%" langkah="0.01" ket="0,24–1,74% sesuai tingkat risiko" /><Angka v={v} set={set} k="jkm" label="JKM" satuan="%" langkah="0.01" />
       <Angka v={v} set={set} k="jp_p" label="Jaminan Pensiun perusahaan" satuan="%" langkah="0.01" /><Angka v={v} set={set} k="jp_k" label="Jaminan Pensiun karyawan" satuan="%" langkah="0.01" />
       <Angka v={v} set={set} k="jp_batas" label="Batas upah Jaminan Pensiun" rp /></div>
+    <h3>Identitas badan usaha</h3>
+    <div className="grid-3" style={{ gap: 12 }}>
+      <div><label>NPP BPJS Ketenagakerjaan</label><input value={v.bpjs_npp ?? ''} maxLength={30} onChange={(e) => set('bpjs_npp', e.target.value)} placeholder="mis. 23396902" /></div>
+      <div><label>Kode badan usaha BPJS Kesehatan</label><input value={v.bpjs_kes_kode ?? ''} maxLength={30} onChange={(e) => set('bpjs_kes_kode', e.target.value)} /></div></div>
+    <div className="tiny muted" style={{ marginTop: 4 }}>Ditampilkan di rekap Excel menu BPJS. Kepesertaan & upah BPJS per karyawan diatur di menu <a href="/bpjs">BPJS</a>.</div>
     <h3>Slip gaji</h3>
     <label>Catatan kaki slip gaji</label><input value={v.slip_catatan ?? ''} maxLength={255} onChange={(e) => set('slip_catatan', e.target.value)} />
   </>);

@@ -176,10 +176,10 @@ function TabGaji() {
     function Form() {
       const [pokok, setPokok] = useState<number>(g.gajiPokok), [ptkp, setPtkp] = useState<string>(g.ptkp);
       const [nilaiK, setNilaiK] = useState<Record<number, number>>(() => Object.fromEntries(aktifK.map((k) => [k.id, g.komponen[k.id] || 0])));
-      const [kes, setKes] = useState<boolean>(g.ikutBpjsKes), [tk, setTk] = useState<boolean>(g.ikutBpjsTk), [jp, setJp] = useState<boolean>(g.ikutJp);
-      const [pph, setPph] = useState<boolean>(g.kenaPph21), [lembur, setLembur] = useState<boolean>(g.dapatLembur), [dasar, setDasar] = useState<number>(g.dasarBpjs ?? 0);
-      const kirim = () => api<{ pesan: string }>('py_gaji_simpan', { userId: g.id, gajiPokok: pokok, ptkp, komponen: nilaiK, ikutBpjsKes: +kes, ikutBpjsTk: +tk,
-        ikutJp: +jp, kenaPph21: +pph, dapatLembur: +lembur, dasarBpjs: dasar || '' }).then((r) => { tutupSheet(); toast(r.pesan); muat(); }).catch(galat);
+      const [pph, setPph] = useState<boolean>(g.kenaPph21), [lembur, setLembur] = useState<boolean>(g.dapatLembur);
+      // kepesertaan & upah BPJS diatur di menu BPJS (tidak dikirim dari sini agar tidak saling menimpa)
+      const kirim = () => api<{ pesan: string }>('py_gaji_simpan', { userId: g.id, gajiPokok: pokok, ptkp, komponen: nilaiK, kenaPph21: +pph, dapatLembur: +lembur })
+        .then((r) => { tutupSheet(); toast(r.pesan); muat(); }).catch(galat);
       return (<>
         <h3><Ikon n="calculator" />Gaji — {g.nama}</h3>
         <div className="row"><div><label>Gaji pokok / bulan</label><InputUang nilai={pokok} ubah={setPokok} autoFocus /></div>
@@ -188,13 +188,11 @@ function TabGaji() {
         {aktifK.length > 0 && <h3 style={{ marginTop: 18 }}><Ikon n="layers" />Komponen tetap</h3>}
         {aktifK.map((k) => <div key={k.id}><label>{k.nama} <span className="tiny">({k.jenis}{k.hitung === 'per_hadir' ? ', per hari hadir' : ', per bulan'})</span></label>
           <InputUang nilai={nilaiK[k.id]} ubah={(n) => setNilaiK({ ...nilaiK, [k.id]: n })} /></div>)}
-        <h3 style={{ marginTop: 18 }}><Ikon n="shield-check" />BPJS, pajak & lembur</h3>
-        <Sakelar on={kes} ubah={setKes} judul="BPJS Kesehatan" ket="4% perusahaan + 1% karyawan" />
-        <Sakelar on={tk} ubah={setTk} judul="BPJS Ketenagakerjaan (JHT, JKK, JKM)" ket="JHT 3,7% + 2%; JKK & JKM ditanggung perusahaan" />
-        <Sakelar on={jp} ubah={setJp} judul="Jaminan Pensiun" ket="2% perusahaan + 1% karyawan, dengan batas upah" />
+        <h3 style={{ marginTop: 18 }}><Ikon n="shield-check" />Pajak & lembur</h3>
+        <div className="note tiny">BPJS saat ini: {[g.ikutBpjsKes && 'Kesehatan', g.ikutBpjsTk && 'Ketenagakerjaan', g.ikutJp && 'JP'].filter(Boolean).join(' · ') || 'tidak ikut'}.
+          Kepesertaan & upah BPJS diatur di menu <a href="/bpjs">BPJS</a>.</div>
         <Sakelar on={pph} ubah={setPph} judul="Potong PPh 21" ket="Metode gross — pajak ditanggung karyawan" />
         <Sakelar on={lembur} ubah={setLembur} judul="Mendapat upah lembur" ket="Matikan untuk jabatan manajerial" />
-        <label>Dasar upah BPJS khusus <span className="tiny">(kosongkan = gaji pokok + tunjangan tetap)</span></label><InputUang nilai={dasar} ubah={setDasar} />
         <button className="btn" onClick={kirim}><Ikon n="check" />Simpan</button>
         <button className="btn ghost" onClick={tutupSheet}>Batal</button>
       </>);

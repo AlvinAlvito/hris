@@ -447,7 +447,9 @@ CREATE TABLE IF NOT EXISTS gaji_karyawan (
   ikut_bpjs_kes TINYINT(1) NOT NULL DEFAULT 1,
   ikut_bpjs_tk  TINYINT(1) NOT NULL DEFAULT 1,      -- JHT, JKK, JKM
   ikut_jp       TINYINT(1) NOT NULL DEFAULT 1,
-  dasar_bpjs    BIGINT NULL,                        -- isi bila dasar upah BPJS berbeda (mis. UMK)
+  dasar_bpjs    BIGINT NULL,                        -- (lama) dasar upah BPJS bersama; sekarang dipakai bila upah per program kosong
+  upah_bpjs_tk  BIGINT NULL,                        -- upah BPJS Ketenagakerjaan (menu BPJS); kosong = gaji pokok + tunjangan tetap
+  upah_bpjs_kes BIGINT NULL,                        -- upah BPJS Kesehatan (menu BPJS); kosong = gaji pokok + tunjangan tetap
   dapat_lembur  TINYINT(1) NOT NULL DEFAULT 1,
   kena_pph21    TINYINT(1) NOT NULL DEFAULT 1,
   diubah_oleh   VARCHAR(150) NOT NULL DEFAULT '',
