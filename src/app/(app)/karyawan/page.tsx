@@ -8,6 +8,7 @@ import { BadgeStatusKerja } from '@/components/BadgeStatusKerja';
 import { DaftarDokumen } from '@/components/Dokumen';
 import { Ikon } from '@/components/Ikon';
 import { ImportKaryawan } from '@/components/ImportKaryawan';
+import { ImportDatabaseKaryawan } from '@/components/ImportDatabaseKaryawan';
 import { PIN_AWAL } from '@/lib/pinAwal';
 import { PilihPeta } from '@/components/PilihPeta';
 import { api } from '@/lib/klien/api';
@@ -90,6 +91,7 @@ export default function Karyawan() {
       <div className="row" style={{ marginTop: 12, flexWrap: 'wrap' }}>
         <button className="btn sm" onClick={() => form(null)}><Ikon n="plus" />Tambah Karyawan</button>
         <button className="btn sm ghost" onClick={() => bukaSheet(<ImportKaryawan selesai={muat} />, { besar: true })}><Ikon n="upload" />Import Excel</button>
+        <button className="btn sm ghost" onClick={() => bukaSheet(<ImportDatabaseKaryawan selesai={muat} />, { besar: true })}><Ikon n="file-spreadsheet" />Import Database HRD</button>
         <button className="btn sm ghost" onClick={ekspor}><Ikon n="download" />Export Excel</button>
       </div>
       {!list ? <div className="skel" style={{ height: 160, marginTop: 12 }} /> : (

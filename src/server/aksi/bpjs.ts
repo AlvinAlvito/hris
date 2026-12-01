@@ -9,6 +9,7 @@ import { setg } from '@/lib/pengaturan';
 import { hitungBPJS, type SetelanBpjs } from '@/lib/pph21';
 import { POLA_TGL } from '@/lib/waktu';
 import type { KumpulanAksi } from '../daftar';
+import { miripNama, tokenNama as token } from '@/lib/cocokNama';
 
 const PERAN = ['admin', 'finance', 'direktur'];
 type Jenis = 'tk' | 'kes';
@@ -37,24 +38,6 @@ async function upahTetap(): Promise<Record<number, number>> {
   return o;
 }
 const ya = (v: unknown) => v === null || v === undefined || Number(v) === 1;   // belum punya data gaji = bawaan ikut
-
-/* ---------- pencocokan nama (untuk impor) ---------- */
-const token = (t: unknown) => String(t ?? '').toLowerCase().normalize('NFKD').replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean);
-function lev(a: string, b: string) {
-  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
-  for (let j = 1; j <= b.length; j++) d[0][j] = j;
-  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-  return d[a.length][b.length];
-}
-function miripNama(a: string, b: string): number {
-  const ta = token(a), tb = token(b);
-  if (!ta.length || !tb.length) return 0;
-  if (ta.join('') === tb.join('')) return 0.98;                       // beda spasi saja: "SERLI YANTI" = "Serliyanti"
-  const [pendek, panjang] = ta.length <= tb.length ? [ta, tb] : [tb, ta];
-  const sim = (x: string, y: string) => (x === y ? 1 : (x.length === 1 && y.startsWith(x)) || (y.length === 1 && x.startsWith(y)) ? 0.9 : 1 - lev(x, y) / Math.max(x.length, y.length));
-  const skor = pendek.reduce((t, x) => t + Math.max(...panjang.map((y) => sim(x, y))), 0) / pendek.length;
-  return skor * (0.85 + 0.15 * pendek.length / panjang.length);
-}
 
 export const aksiBpjs: KumpulanAksi = {
   /* daftar peserta + iuran bulan ini (rumus sama dengan slip gaji) */
