@@ -32,7 +32,7 @@ export default function Persetujuan() {
   const klik = (k: string) => (INLINE.includes(k) ? setAktif(k) : router.push(TUJUAN[k] ?? '/dashboard'));
   return (<>
     {isAdminUp(me) && <div className="pa-cta">
-      <div><b>Karyawan lupa mengajukan?</b><div className="tiny muted">Buat izin, dinas luar kota, WFH, sakit, cuti, atau izin terlambat atas nama karyawan — sekaligus untuk banyak orang.</div></div>
+      <div><b>Karyawan lupa mengajukan?</b><div className="tiny muted">Buat izin, dinas luar kota, WFH, sakit, cuti, izin terlambat, atau izin pulang lebih awal atas nama karyawan — sekaligus untuk banyak orang.</div></div>
       <button className="btn auto" onClick={() => bukaSheet(<FormPengajuanKaryawan selesai={() => { muatInbox(); setSegar((x) => x + 1); }} />, { besar: true })}>
         <Ikon n="user-plus" />Buat Pengajuan untuk Karyawan</button></div>}
     <div className="kpis">

@@ -9,6 +9,7 @@ import {
 import { beriTahu } from '@/lib/notifikasi';
 import { epoch, POLA_JAM, POLA_TGL, sekarangSql, tambahHari } from '@/lib/waktu';
 import type { KumpulanAksi } from '../daftar';
+import { terapkanIzinJam } from './persetujuan';
 
 const JENIS_KET = ['dlk', 'wfh', 'sakit', 'izin', 'keperluan', 'lainnya', 'setengah_hari'];
 const JENIS_CUTI = ['Cuti Tahunan', 'Cuti Penting', 'Cuti Melahirkan'];
@@ -16,6 +17,31 @@ const STATUS_KET = ['Menunggu HR', 'Disetujui', 'Ditolak HR', 'Dibatalkan'];
 const STATUS_CUTI = ['Menunggu', 'Disetujui', 'Ditolak', 'Dibatalkan'];
 const tglId = (t: string) => String(t).split('-').reverse().join('/');
 const rentangTeks = (a: string, z: string) => tglId(a) + (z !== a ? ' – ' + tglId(z) : '');
+
+/* ubah catatan izin/sakit/dinas menjadi Izin Terlambat / Izin Pulang Lebih Awal (tabel pengajuan, dengan jam).
+   Bila langsung disetujui, efeknya ke absensi sama persis dengan persetujuan biasa. */
+async function pindahKeIzinJam(u: Awaited<ReturnType<typeof need>>, x: Record<string, any>, jenis: 'izin_telat' | 'pulang_awal', tanggal: string, statusKet: string, m: Record<string, any>) {
+  const jam = s(m, 'jam');
+  if (!POLA_JAM.test(jam)) gagal(jenis === 'izin_telat' ? 'Isi perkiraan jam tiba' : 'Isi jam pulang');
+  if (!POLA_TGL.test(tanggal)) gagal('Tanggal tidak sah');
+  if (![...STATUS_KET, 'Menunggu Rekomendasi'].includes(statusKet)) gagal('Status tidak sah');
+  const status = statusKet;   // 'Menunggu HR' | 'Disetujui' | 'Ditolak HR' | 'Dibatalkan' sama di kedua tabel
+  if (await q1(`SELECT id FROM pengajuan WHERE user_id=? AND tanggal=? AND jenis=? AND status IN ('Menunggu Rekomendasi','Menunggu HR','Disetujui')`, [x.user_id, tanggal, jenis]))
+    gagal(`Karyawan ini sudah punya ${labelJenis(jenis)} pada tanggal tersebut`);
+  const oleh = labelPenyetuju(u), alasan = teksPanjang(m, 'alasan', 'Keterangan', x.alasan), catatan = teksPanjang(m, 'catatan', 'Catatan', x.catatan_hr ?? '');
+  const putus = status === 'Disetujui' || status === 'Ditolak HR';
+  await transaksi(async () => {
+    await exec(`INSERT INTO pengajuan (user_id,jenis,tanggal,jam_mulai,alasan,status,approver,catatan_hr,tgl_putusan,jadwal_sesudah,dibuat_oleh) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+      [x.user_id, jenis, tanggal, jam + ':00', alasan || labelJenis(jenis), status, putus ? oleh : '', catatan, putus ? sekarangSql() : null,
+        (jenis === 'izin_telat' ? 'Perkiraan tiba ' : 'Pulang ') + jam, x.dibuat_oleh || oleh]);
+    if (status === 'Disetujui') await terapkanIzinJam(jenis, x.user_id, tanggal, jam, oleh, `${labelJenis(jenis)} disetujui ${oleh}${catatan ? ' — ' + catatan : ''}`);
+    await exec('DELETE FROM ketidakhadiran WHERE id=?', [x.id]);
+  });
+  await logAksi(u.id, 'ubah_ketidakhadiran', `#${x.id} ${labelKet(x.jenis)} → ${labelJenis(jenis)} ${tanggal} ${jam} ${status}`);
+  await beriTahu([x.user_id], { jenis: 'approval', tautan: '/pengajuan', judul: `${labelKet(x.jenis)} Anda diubah menjadi ${labelJenis(jenis)}`,
+    isi: `${tglId(tanggal)} · ${jenis === 'izin_telat' ? 'perkiraan tiba' : 'jam pulang'} ${jam} · status ${status.replace(' HR', '')} · ${oleh}` });
+  return { pesan: `Diubah menjadi ${labelJenis(jenis)}` };
+}
 
 export const aksiPengajuanAdmin: KumpulanAksi = {
   /* buat pengajuan untuk satu / banyak karyawan */
@@ -26,16 +52,17 @@ export const aksiPengajuanAdmin: KumpulanAksi = {
     const ids = [...new Set((Array.isArray(m.userIds) ? m.userIds : []).map(Number).filter((x: number) => Number.isInteger(x) && x > 0))].slice(0, 300) as number[];
     if (!ids.length) gagal('Pilih minimal satu karyawan');
     if (!POLA_TGL.test(mulai)) gagal('Tanggal mulai tidak sah');
-    const sampai = jenis === 'setengah_hari' || jenis === 'izin_telat' ? mulai : sampaiMasukan;
+    const izinJam = jenis === 'izin_telat' || jenis === 'pulang_awal';
+    const sampai = jenis === 'setengah_hari' || izinJam ? mulai : sampaiMasukan;
     if (!POLA_TGL.test(sampai) || sampai < mulai) gagal('Tanggal selesai tidak sah');
     if ((epoch(sampai) - epoch(mulai)) / 86400 > 60) gagal('Rentang paling panjang 61 hari');
-    const kategori = JENIS_KET.includes(jenis) ? 'ket' : JENIS_CUTI.includes(jenis) ? 'cuti' : jenis === 'izin_telat' ? 'telat' : '';
+    const kategori = JENIS_KET.includes(jenis) ? 'ket' : JENIS_CUTI.includes(jenis) ? 'cuti' : izinJam ? 'telat' : '';
     if (!kategori) gagal('Jenis pengajuan tidak sah');
     if (jenis === 'setengah_hari') gagal('Izin setengah hari sudah tidak dipakai. Gunakan Izin Pulang Lebih Awal (diajukan karyawan) atau koreksi jam pulang.');
     const sesi = jenis === 'setengah_hari' ? s(m, 'sesi') : '';
     if (jenis === 'setengah_hari' && sesi !== 'pagi' && sesi !== 'siang') gagal('Pilih sesi pagi atau siang');
     const jam = s(m, 'jam');
-    if (kategori === 'telat' && !POLA_JAM.test(jam)) gagal('Isi perkiraan jam tiba');
+    if (kategori === 'telat' && !POLA_JAM.test(jam)) gagal(jenis === 'pulang_awal' ? 'Isi jam pulang' : 'Isi perkiraan jam tiba');
     if (jenis === 'dlk' && !alasan) gagal('Tuliskan tujuan / keperluan dinas');
 
     const pembuat = labelPenyetuju(u), karyawan = await q(`SELECT * FROM users WHERE id IN (${ids.join(',')}) AND aktif=1 AND role<>'direktur'`);
@@ -55,11 +82,14 @@ export const aksiPengajuanAdmin: KumpulanAksi = {
             r.dibuat = hari;
           }
         } else if (kategori === 'telat') {
-          if (await q1(`SELECT id FROM pengajuan WHERE user_id=? AND tanggal=? AND jenis='izin_telat' AND status IN ('Menunggu HR','Disetujui')`, [k.id, mulai])) r.dilewati.push('sudah ada izin terlambat');
+          // izin terlambat / izin pulang lebih awal (berbasis jam); pulang awal yang langsung disetujui butuh clock in hari itu
+          const pa = jenis === 'pulang_awal';
+          if (await q1(`SELECT id FROM pengajuan WHERE user_id=? AND tanggal=? AND jenis=? AND status IN ('Menunggu Rekomendasi','Menunggu HR','Disetujui')`, [k.id, mulai, jenis])) r.dilewati.push(`sudah ada ${pa ? 'izin pulang lebih awal' : 'izin terlambat'}`);
+          else if (pa && setuju && !(await q1('SELECT id FROM absensi WHERE user_id=? AND tanggal=? AND in_time IS NOT NULL', [k.id, mulai]))) r.dilewati.push('belum clock in pada tanggal itu');
           else {
             await exec(`INSERT INTO pengajuan (user_id,jenis,tanggal,jam_mulai,alasan,status,approver,tgl_putusan,jadwal_sesudah,dibuat_oleh) VALUES (?,?,?,?,?,?,?,?,?,?)`,
-              [k.id, 'izin_telat', mulai, jam + ':00', alasan || 'Izin terlambat', setuju ? 'Disetujui' : 'Menunggu HR', setuju ? pembuat : '', setuju ? sekarangSql() : null, 'Perkiraan tiba ' + jam, pembuat]);
-            if (setuju) await exec('UPDATE absensi SET telat_diizinkan=1 WHERE user_id=? AND tanggal=?', [k.id, mulai]);
+              [k.id, jenis, mulai, jam + ':00', alasan || labelJenis(jenis), setuju ? 'Disetujui' : 'Menunggu HR', setuju ? pembuat : '', setuju ? sekarangSql() : null, (pa ? 'Pulang ' : 'Perkiraan tiba ') + jam, pembuat]);
+            if (setuju) await terapkanIzinJam(jenis as 'izin_telat' | 'pulang_awal', k.id, mulai, jam, pembuat, `${labelJenis(jenis)} dicatat ${pembuat}${alasan ? ' — ' + alasan : ''}`);
             r.dibuat = 1;
           }
         } else {
@@ -78,7 +108,7 @@ export const aksiPengajuanAdmin: KumpulanAksi = {
         hasil.push(r);
       }
     });
-    const label = kategori === 'ket' ? labelKet(jenis) : kategori === 'telat' ? labelJenis('izin_telat') : jenis;
+    const label = kategori === 'ket' ? labelKet(jenis) : kategori === 'telat' ? labelJenis(jenis) : jenis;
     await logAksi(u.id, 'buat_pengajuan_karyawan', `${label} ${mulai}..${sampai} untuk ${hasil.filter((x) => x.dibuat).length} karyawan`);
     for (const k of karyawan) {
       const r = hasil.find((x) => x.nama === k.nama);
@@ -96,6 +126,10 @@ export const aksiPengajuanAdmin: KumpulanAksi = {
     const x = await q1('SELECT * FROM ketidakhadiran WHERE id=?', [i(m, 'id')]);
     if (!x) gagal('Data tidak ditemukan');
     const jenis = s(m, 'jenis', x.jenis), tanggal = s(m, 'tanggal', x.tanggal), status = s(m, 'status', x.status);
+    // izin terlambat & izin pulang lebih awal disimpan di tabel pengajuan (berbasis jam), jadi datanya dipindah
+    if (jenis === 'izin_telat' || jenis === 'pulang_awal') return pindahKeIzinJam(u, x, jenis, tanggal, status, m);
+    // setengah hari sudah tidak dipakai; hanya boleh dipertahankan untuk data lama yang memang setengah hari
+    if (jenis === 'setengah_hari' && x.jenis !== 'setengah_hari') gagal('Izin setengah hari sudah tidak dipakai. Pilih Izin pulang lebih awal atau Izin terlambat.');
     const sesi = jenis === 'setengah_hari' ? s(m, 'sesi', x.sesi || 'pagi') : '';
     if (![...JENIS_KET, 'libur'].includes(jenis)) gagal('Jenis tidak sah');
     if (!POLA_TGL.test(tanggal)) gagal('Tanggal tidak sah');

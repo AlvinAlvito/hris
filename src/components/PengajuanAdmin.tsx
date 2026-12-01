@@ -9,11 +9,12 @@ import { pad, tglPendek, todayStr } from '@/lib/klien/format';
 type Data = Record<string, any>;
 const JENIS: [string, string, string][] = [
   ['dlk', 'Dinas Luar Kota / Kegiatan Lapangan', 'Izin'], ['wfh', 'Work From Home', 'Izin'], ['sakit', 'Sakit', 'Izin'], ['izin', 'Izin', 'Izin'],
-  ['keperluan', 'Keperluan pribadi', 'Izin'], ['lainnya', 'Lainnya', 'Izin'], ['izin_telat', 'Izin terlambat', 'Izin'],
+  ['keperluan', 'Keperluan pribadi', 'Izin'], ['lainnya', 'Lainnya', 'Izin'], ['izin_telat', 'Izin terlambat', 'Izin'], ['pulang_awal', 'Izin pulang lebih awal', 'Izin'],
   ['Cuti Tahunan', 'Cuti Tahunan', 'Cuti'], ['Cuti Penting', 'Cuti Penting', 'Cuti'], ['Cuti Melahirkan', 'Cuti Melahirkan', 'Cuti'],
 ];
 const JENIS_KET_UBAH: [string, string][] = [['dlk', 'Dinas Luar Kota'], ['wfh', 'WFH'], ['sakit', 'Sakit'], ['izin', 'Izin'], ['keperluan', 'Keperluan pribadi'],
-  ['lainnya', 'Lainnya'], ['setengah_hari', 'Setengah hari'], ['libur', 'Libur']];
+  ['lainnya', 'Lainnya'], ['izin_telat', 'Izin terlambat'], ['pulang_awal', 'Izin pulang lebih awal'], ['libur', 'Libur']];
+const JAM_IZIN: Record<string, [string, string]> = { izin_telat: ['Perkiraan jam tiba', '09:30'], pulang_awal: ['Jam pulang', '15:00'] };
 const iso = (d: Date) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 /* Jumat–Minggu terdekat (minggu ini bila belum lewat Minggu) atau minggu berikutnya */
 function akhirPekan(mingguDepan: boolean) {
@@ -37,7 +38,8 @@ export function FormPengajuanKaryawan({ selesai, jenisAwal = 'dlk' }: { selesai:
   const [kirim, setKirim] = useState(false), [hasil, setHasil] = useState<Data[] | null>(null);
   useEffect(() => { api<Data[]>('adm_users', {}, true).then((l) => setKaryawan(l.filter((u) => u.aktif && u.role !== 'direktur'))).catch(galat); }, [galat]);
   useEffect(() => { setLibur(jenis === 'dlk'); }, [jenis]);
-  const satuHari = jenis === 'setengah_hari' || jenis === 'izin_telat', cuti = jenis.startsWith('Cuti');
+  const satuHari = jenis === 'setengah_hari' || jenis === 'izin_telat' || jenis === 'pulang_awal', cuti = jenis.startsWith('Cuti');
+  useEffect(() => { if (jenis === 'pulang_awal') setJam('15:00'); else if (jenis === 'izin_telat') setJam('10:00'); }, [jenis]);
 
   const q = cari.trim().toLowerCase();
   const grup = useMemo(() => {
@@ -97,6 +99,8 @@ export function FormPengajuanKaryawan({ selesai, jenisAwal = 'dlk' }: { selesai:
       <button type="button" className={sesi === 'pagi' ? 'on' : ''} onClick={() => setSesi('pagi')}>Pagi (masuk siang)</button>
       <button type="button" className={sesi === 'siang' ? 'on' : ''} onClick={() => setSesi('siang')}>Siang (pulang awal)</button></div>}
     {jenis === 'izin_telat' && <><label>Perkiraan jam tiba</label><input type="time" value={jam} onChange={(e) => setJam(e.target.value)} /></>}
+    {jenis === 'pulang_awal' && <><label>Jam pulang</label><input type="time" value={jam} onChange={(e) => setJam(e.target.value)} />
+      <div className="tiny muted" style={{ marginTop: 4 }}>Bila langsung disetujui, jam clock out menjadi jam ini. Karyawan yang belum clock in pada tanggal itu dilewati.</div></>}
 
     <label>{jenis === 'dlk' ? 'Tujuan & keperluan (wajib)' : 'Keterangan'}</label>
     <textarea maxLength={1000} value={alasan} onChange={(e) => setAlasan(e.target.value)} placeholder={jenis === 'dlk' ? 'mis. Panitia OSN Provinsi — Medan' : 'mis. dikonfirmasi atasan via telepon'} />
@@ -126,17 +130,26 @@ export function FormPengajuanKaryawan({ selesai, jenisAwal = 'dlk' }: { selesai:
   </>);
 }
 
-/* ubah izin / sakit / dinas / WFH / setengah hari */
+/* ubah izin / sakit / dinas / WFH (bisa juga diubah menjadi izin terlambat / pulang lebih awal) */
 export function FormUbahKet({ x, selesai }: { x: Data; selesai: () => void }) {
   const { tutupSheet, toast, galat } = useAplikasi();
-  const [v, setV] = useState<Data>({ jenis: x.jenis, tanggal: x.tanggal, sesi: x.sesi || 'pagi', alasan: x.alasan || '', status: x.status, catatan: x.catatanHr || '' });
+  const [v, setV] = useState<Data>({ jenis: x.jenis, tanggal: x.tanggal, sesi: x.sesi || 'pagi', jam: '', alasan: x.alasan || '', status: x.status, catatan: x.catatanHr || '' });
+  // "Setengah hari" sudah tidak dipakai: hanya tampil bila data lama memang setengah hari
+  const pilihan = x.jenis === 'setengah_hari' ? [...JENIS_KET_UBAH, ['setengah_hari', 'Setengah hari (lama)'] as [string, string]] : JENIS_KET_UBAH;
+  const jamIzin = JAM_IZIN[v.jenis];
   const set = (k: string) => (e: { target: { value: string } }) => setV((y) => ({ ...y, [k]: e.target.value }));
   const simpan = () => api<{ pesan: string }>('adm_ket_ubah', { id: x.id, ...v }).then((r) => { tutupSheet(); toast(r.pesan); selesai(); }).catch(galat);
   return (<>
     <h3>Ubah Pengajuan · {x.nama}</h3>
-    <div className="row"><div><label>Jenis</label><select value={v.jenis} onChange={set('jenis')}>{JENIS_KET_UBAH.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></div>
+    <div className="row"><div><label>Jenis</label><select value={v.jenis} onChange={(e) => { const j = e.target.value; setV((y) => ({ ...y, jenis: j, jam: y.jam || JAM_IZIN[j]?.[1] || '' })); }}>
+      {pilihan.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></div>
       <div><label>Tanggal</label><input type="date" value={v.tanggal} onChange={set('tanggal')} /></div></div>
     {v.jenis === 'setengah_hari' && <><label>Sesi</label><select value={v.sesi} onChange={set('sesi')}><option value="pagi">Pagi</option><option value="siang">Siang</option></select></>}
+    {jamIzin && <><label>{jamIzin[0]}</label><input type="time" value={v.jam} onChange={set('jam')} />
+      <div className="note tiny" style={{ marginTop: 8 }}>
+        {v.jenis === 'pulang_awal' ? 'Bila disetujui, jam clock out karyawan hari itu menjadi jam ini dan tidak dihitung setengah hari tanpa izin. Karyawan harus sudah clock in pada tanggal tersebut.'
+          : 'Bila disetujui, keterlambatan karyawan pada tanggal itu tidak dihitung pelanggaran.'}
+        {' '}Data akan dipindah ke daftar pengajuan {v.jenis === 'pulang_awal' ? 'Izin Pulang Lebih Awal' : 'Izin Terlambat'}.</div></>}
     <label>Status</label><select value={v.status} onChange={set('status')}>
       {['Menunggu HR', 'Disetujui', 'Ditolak HR', 'Dibatalkan'].map((st) => <option key={st} value={st}>{st.replace(' HR', '')}</option>)}</select>
     <label>Keterangan</label><textarea maxLength={1000} value={v.alasan} onChange={set('alasan')} />

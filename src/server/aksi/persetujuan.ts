@@ -15,6 +15,24 @@ import { periodeTerkunci } from '@/lib/periode';
 import { hasilHalaman, paramHalaman, polaCari } from '@/lib/paginasi';
 
 const PENYETUJU = ['admin', 'atasan'];
+
+/* efek izin yang disetujui pada absensi hari itu (dipakai persetujuan biasa & ubah oleh HC):
+   - izin_telat: keterlambatan hari itu tidak dihitung pelanggaran (clock in nanti juga membaca izin ini)
+   - pulang_awal: jam clock out menjadi jam izin & ditandai izin agar tidak dihitung setengah hari tanpa izin */
+export async function terapkanIzinJam(jenis: 'izin_telat' | 'pulang_awal', userId: number, tanggal: string, jam: string, oleh: string, ket: string) {
+  const a = await q1('SELECT * FROM absensi WHERE user_id=? AND tanggal=?', [userId, tanggal]);
+  if (jenis === 'izin_telat') {
+    if (a) await exec('UPDATE absensi SET telat_diizinkan=1 WHERE id=?', [a.id]);
+    return;
+  }
+  const kar = await q1('SELECT * FROM users WHERE id=?', [userId]);
+  if (!kar) gagal('Karyawan tidak ditemukan');
+  if (!a || !a.in_time) gagal('Belum ada clock in pada tanggal itu.');
+  const h = await hitungAbsensi({ ...a, izin_sesi: a.izin_sesi || 'awal' }, kar, String(a.in_time).slice(0, 5), jam);
+  await exec(`UPDATE absensi SET out_time=?, tgl_pulang=?, menit_kerja=?, kurang_menit=?, lembur_menit=?, langgar_inti=?, lupa_out=0, izin_sesi=?,
+    dikoreksi=1, koreksi_oleh=?, koreksi_catatan=?, tgl_koreksi=NOW() WHERE id=?`,
+  [h.out_time, h.tgl_pulang, h.menit_kerja, h.kurang_menit, 0, h.langgar_inti, a.izin_sesi || 'awal', oleh, ket.slice(0, 1000), a.id]);
+}
 const tglIdn = (t: string) => String(t).split('-').reverse().join('/');
 // filter "Menunggu HR" juga memuat yang menunggu rekomendasi atasan, sama seperti angka di kartu Persetujuan
 const SEMUA_MENUNGGU = "IN ('Menunggu HR','Menunggu Rekomendasi')";
@@ -117,15 +135,11 @@ export const aksiPersetujuan: KumpulanAksi = {
         pesan = `Disetujui — jam pulang ${jam} tercatat`;
       } else if (x.jenis === 'pulang_awal') {
         // jam clock out otomatis menjadi jam izin pulang (walau sudah clock out lebih lambat); ditandai izin agar tidak dihitung setengah hari tanpa izin
-        if (!a || !a.in_time) gagal('Belum ada clock in pada tanggal itu.');
-        const h = await hitungAbsensi({ ...a, izin_sesi: a.izin_sesi || 'awal' }, kar, String(a.in_time).slice(0, 5), jam);
-        await exec(`UPDATE absensi SET out_time=?, tgl_pulang=?, menit_kerja=?, kurang_menit=?, lembur_menit=?, langgar_inti=?, lupa_out=0, izin_sesi=?,
-          dikoreksi=1, koreksi_oleh=?, koreksi_catatan=?, tgl_koreksi=NOW() WHERE id=?`,
-        [h.out_time, h.tgl_pulang, h.menit_kerja, h.kurang_menit, 0, h.langgar_inti, a.izin_sesi || 'awal', oleh, ket.slice(0, 1000), a.id]);
+        await terapkanIzinJam('pulang_awal', x.user_id, x.tanggal, jam, oleh, ket);
         pesan = `Disetujui — jam pulang ${jam} tercatat sebagai clock out`;
       } else if (x.jenis === 'izin_telat') {
         // berlaku untuk baris yang sudah ada; bila belum absen, clock in nanti membaca izin ini
-        if (a) await exec('UPDATE absensi SET telat_diizinkan=1 WHERE id=?', [a.id]);
+        await terapkanIzinJam('izin_telat', x.user_id, x.tanggal, jam, oleh, ket);
         pesan = 'Izin terlambat disetujui — keterlambatan hari itu tidak dihitung pelanggaran';
       } else pesan = 'Pengajuan disetujui dan tercatat sebagai lembur resmi';
       await exec("UPDATE pengajuan SET status='Disetujui', catatan_hr=?, approver=?, tgl_putusan=NOW() WHERE id=?", [catatan, oleh, id]);
