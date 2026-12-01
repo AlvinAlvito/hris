@@ -1,6 +1,5 @@
 /* Pengajuan Dana (menu HRIS untuk semua karyawan) — pengganti Google Form "DAFTAR FORM PENGAJUAN DANA D. POSI".
-   Alur: karyawan isi (draf → kirim) → atasan langsung setuju/tolak (HC / Super Admin bila tidak punya atasan)
-         → dikirim ke FINS → verifikasi / [Direktur] / pencairan / LPJ dikerjakan Finance di FINS
+   Alur: karyawan isi (draf → kirim) → langsung dikirim ke FINS (tanpa persetujuan atasan, sejak Des 2026) → verifikasi / [Direktur] / pencairan / LPJ dikerjakan Finance di FINS
          → status dikabarkan balik ke HRIS (integrasi) → karyawan memantau & membuat LPJ di sini. */
 import { exec, q, q1, sisipkan, transaksi, type Baris } from '@/lib/db';
 import { gagal, i, s } from '@/lib/http';
@@ -11,19 +10,14 @@ import type { KumpulanAksi } from '../daftar';
 
 export const LABEL_DANA: Record<string, string> = {
   draf: 'Draf', menunggu_atasan: 'Menunggu persetujuan atasan', ditolak_atasan: 'Ditolak atasan', dikirim: 'Dikirim ke Finance',
-  verifikasi: 'Diverifikasi Finance', revisi: 'Perlu revisi', direktur: 'Menunggu persetujuan Direktur', pencairan: 'Menunggu pencairan',
+  verifikasi: 'Sedang diverifikasi Finance', revisi: 'Perlu revisi', direktur: 'Menunggu persetujuan Direktur', pencairan: 'Menunggu pencairan',
   lpj: 'Dana cair · buat LPJ', lpj_review: 'LPJ sedang ditinjau', selesai: 'Selesai', ditolak: 'Ditolak Finance', batal: 'Dibatalkan',
 };
 const BISA_UBAH = ['draf', 'ditolak_atasan', 'revisi'];
 const json = <T>(t: unknown, bawaan: T): T => { try { return t ? JSON.parse(String(t)) : bawaan; } catch { return bawaan; } };
 const uang = (n: unknown) => Math.round(Number(n ?? 0) * 100) / 100;
 
-/* penyetuju: atasan langsung yang aktif; tanpa atasan -> HC / Super Admin */
-async function penyetujuUntuk(u: User): Promise<number | null> {
-  if (!u.atasan_id) return null;
-  const a = await q1('SELECT id FROM users WHERE id=? AND aktif=1', [u.atasan_id]);
-  return a && a.id !== u.id ? a.id : null;
-}
+/* (persetujuan atasan tidak dipakai lagi untuk pengajuan baru; fungsi di bawah tetap untuk data lama) */
 async function bolehPutus(u: User, p: Baris) {
   if (p.user_id === u.id) return false;
   if (p.penyetuju_id) return p.penyetuju_id === u.id || isAdminUp(u);
@@ -36,9 +30,6 @@ async function danaAda(id: number) {
 }
 async function catat(id: number, status: string, catatan: string, oleh: string) {
   await sisipkan('dana_riwayat', { pengajuan_id: id, status, catatan: catatan.slice(0, 1000), oleh_nama: oleh.slice(0, 160) });
-}
-async function hcIds(): Promise<number[]> {
-  return (await q("SELECT id FROM users WHERE aktif=1 AND role IN ('admin','direktur')")).map((x) => x.id);
 }
 
 function ringkas(p: Baris) {
@@ -95,19 +86,32 @@ export async function statusDariFins(d: Record<string, any>) {
   return { ok: true };
 }
 
+/* pengajuan lama yang masih menunggu atasan (sebelum alur diubah) diteruskan otomatis ke Finance.
+   Dipanggil penjadwal tiap menit; setelah semuanya terkirim, kueri ini tidak menemukan apa-apa lagi. */
+export async function teruskanMenungguAtasan() {
+  if (!finsAktif()) return 0;
+  const l = await q("SELECT id FROM dana_pengajuan WHERE status='menunggu_atasan' ORDER BY id LIMIT 20");
+  for (const x of l) {
+    const n = (await exec("UPDATE dana_pengajuan SET status='dikirim', total_disetujui=total WHERE id=? AND status='menunggu_atasan'", [x.id])).affectedRows;
+    if (!n) continue;
+    await catat(x.id, 'dikirim', 'Diteruskan langsung ke Finance (persetujuan atasan tidak diperlukan lagi).', 'Sistem');
+    await kirimKeFinsAntre(x.id);
+  }
+  return l.length;
+}
+
 /* ======================= aksi karyawan & atasan ======================= */
 export const aksiDana: KumpulanAksi = {
   async dana_saya() {
     const u = await need();
     const l = await q('SELECT d.*, u.nama, u.nik FROM dana_pengajuan d JOIN users u ON u.id=d.user_id WHERE d.user_id=? ORDER BY d.id DESC LIMIT 300', [u.id]);
     const perluSetuju = await q1(`SELECT COUNT(*) n FROM dana_pengajuan WHERE status='menunggu_atasan' AND user_id<>? AND (penyetuju_id=?${isAdminUp(u) ? ' OR penyetuju_id IS NULL' : ''})`, [u.id, u.id]);
-    const bawahan = await q1('SELECT COUNT(*) n FROM users WHERE atasan_id=? AND aktif=1', [u.id]);
     // rekening yang pernah dipakai + rekening pribadi di profil
     const rek = await q(`SELECT bank_nama, bank_rekening, bank_atas_nama FROM dana_pengajuan WHERE user_id=? AND bank_rekening<>''
       GROUP BY bank_nama, bank_rekening, bank_atas_nama ORDER BY MAX(id) DESC LIMIT 10`, [u.id]);
     const divisi = (await q("SELECT DISTINCT dept FROM users WHERE aktif=1 AND dept<>'' ORDER BY dept")).map((x) => x.dept);
     return {
-      item: l.map(ringkas), bisaMenyetujui: isAdminUp(u) || Number(bawahan?.n ?? 0) > 0, perluSetuju: Number(perluSetuju?.n ?? 0), finsAktif: finsAktif(),
+      item: l.map(ringkas), bisaMenyetujui: isAdminUp(u) || Number(perluSetuju?.n ?? 0) > 0, perluSetuju: Number(perluSetuju?.n ?? 0), finsAktif: finsAktif(),
       profil: { divisi: u.dept ?? '', bank: { nama: u.bank_nama ?? '', rekening: u.bank_rekening ?? '', atasNama: u.bank_atas_nama ?? '' } },
       rekeningLain: rek.map((x) => ({ nama: x.bank_nama, rekening: x.bank_rekening, atasNama: x.bank_atas_nama })), divisi, label: LABEL_DANA,
     };
@@ -198,24 +202,14 @@ export const aksiDana: KumpulanAksi = {
       if (nLamp > 10) gagal('Maksimal 10 lampiran');
       if (!kirim) { pesan = 'Draf disimpan'; return; }
       if (!nLamp) gagal('Lampirkan bukti foto barang/jasa yang diajukan (foto, invoice, atau penawaran)');
-      // revisi dari Finance dengan total tidak naik -> langsung ke Finance; selain itu perlu persetujuan atasan
-      if (lama?.status === 'revisi' && lama.total_disetujui != null && total <= Number(lama.total_disetujui)) {
-        await exec("UPDATE dana_pengajuan SET status='dikirim', diajukan_at=NOW() WHERE id=?", [hasilId]);
-        await catat(hasilId, 'dikirim', 'Dikirim ulang ke Finance setelah revisi.', u.nama);
-        pesan = 'Revisi dikirim ke Finance';
-      } else {
-        const peny = await penyetujuUntuk(u);
-        await exec("UPDATE dana_pengajuan SET status='menunggu_atasan', penyetuju_id=?, diajukan_at=NOW(), atasan_nama='', atasan_at=NULL, atasan_catatan='' WHERE id=?", [peny, hasilId]);
-        await catat(hasilId, 'menunggu_atasan', lama?.status === 'revisi' ? 'Diajukan ulang (total bertambah) — perlu persetujuan atasan lagi.' : '', u.nama);
-        pesan = 'Pengajuan dikirim ke atasan untuk disetujui';
-      }
+      // langsung ke Finance (FINS); persetujuan atasan tidak dipakai lagi
+      const ulang = lama?.status === 'revisi';
+      await exec("UPDATE dana_pengajuan SET status='dikirim', diajukan_at=NOW(), total_disetujui=total WHERE id=?", [hasilId]);
+      await catat(hasilId, 'dikirim', ulang ? 'Dikirim ulang ke Finance setelah revisi.' : 'Dikirim ke Finance.', u.nama);
+      pesan = ulang ? 'Revisi dikirim ke Finance' : 'Pengajuan dikirim ke Finance';
     });
     const akhir = await danaAda(hasilId);
     if (akhir.status === 'dikirim') await kirimKeFinsAntre(hasilId);
-    if (akhir.status === 'menunggu_atasan') {
-      await beriTahu(akhir.penyetuju_id ? [akhir.penyetuju_id] : hcIds(), { jenis: 'dana', kunci: `dana-atasan:${hasilId}:${Date.now()}`, tautan: '/dana?tab=persetujuan&id=' + hasilId,
-        judul: `Pengajuan dana dari ${u.nama}`, isi: `${data.nama_kebutuhan} — Rp${Math.round(total).toLocaleString('id-ID')}. Mohon ditinjau.` });
-    }
     await logAksi(u.id, kirim ? 'ajukan_dana' : 'draf_dana', `${data.nama_kebutuhan} Rp${total}`);
     return { pesan, id: hasilId };
   },

@@ -1,5 +1,5 @@
 'use client';
-/* Pengajuan Dana (HRIS): karyawan mengajukan, atasan menyetujui, Finance memproses di FINS; status & LPJ dipantau di sini. */
+/* Pengajuan Dana (HRIS): karyawan mengajukan langsung ke Finance (diproses di FINS); status, bukti transfer & LPJ dipantau di sini. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAplikasi } from '@/components/Aplikasi';
 import { Ikon } from '@/components/Ikon';
@@ -19,7 +19,12 @@ type Detail = Ringkas & { jabatan: string; keterangan: string; rincian: Baris[];
 
 const WARNA: Record<string, string> = { draf: 'b-gray', menunggu_atasan: 'b-amber', ditolak_atasan: 'b-red', dikirim: 'b-blue', verifikasi: 'b-blue', revisi: 'b-purple',
   direktur: 'b-amber', pencairan: 'b-blue', lpj: 'b-amber', lpj_review: 'b-blue', selesai: 'b-green', ditolak: 'b-red', batal: 'b-gray' };
-const LANGKAH: [string, string[]][] = [['Atasan', ['menunggu_atasan']], ['Finance', ['dikirim', 'verifikasi', 'revisi', 'direktur']], ['Pencairan', ['pencairan']], ['LPJ', ['lpj', 'lpj_review']], ['Selesai', ['selesai']]];
+const LANGKAH: [string, string[]][] = [['Diajukan', ['menunggu_atasan', 'dikirim']], ['Verifikasi', ['verifikasi', 'revisi', 'direktur']], ['Pencairan', ['pencairan']], ['LPJ', ['lpj', 'lpj_review']], ['Selesai', ['selesai']]];
+/* bilah atas modal yang ikut menempel saat digulir: judul + tombol Tutup */
+function BilahTutup({ judul }: { judul: string }) {
+  const { tutupSheet } = useAplikasi();
+  return <div className="dn-bar"><b>{judul}</b><button type="button" className="btn ghost sm auto" onClick={tutupSheet} aria-label="Tutup"><Ikon n="x" />Tutup</button></div>;
+}
 const bacaBerkas = (f: File) => new Promise<string>((ok, gagal) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => gagal(new Error('Gagal membaca berkas')); r.readAsDataURL(f); });
 const angka = (t: string) => Number(String(t).replace(/[^\d]/g, '')) || 0;
 const MAKS = 5 * 1024 * 1024;
@@ -44,11 +49,11 @@ export default function Dana() {
   }, [buka]);
   return (<>
     <div className="card dn-kepala"><div><h3 style={{ margin: 0 }}><Ikon n="hand-coins" />Pengajuan Dana</h3>
-      <div className="tiny muted">Ajukan dana kebutuhan divisi. Setelah disetujui atasan, pengajuan diproses Finance (verifikasi → pencairan → LPJ). Pantau statusnya di sini.</div></div>
+      <div className="tiny muted">Ajukan dana kebutuhan divisi. Pengajuan langsung diproses Finance (verifikasi → transfer). Bukti transfer akan muncul di sini saat selesai.</div></div>
       <button className="btn auto" onClick={baru} disabled={!d}><Ikon n="plus" />Ajukan Dana</button></div>
     {d?.bisaMenyetujui && <div className="seg" style={{ marginBottom: 12 }}>
       <button className={tab === 'saya' ? 'on' : ''} onClick={() => setTab('saya')}><Ikon n="user" />Pengajuan saya</button>
-      <button className={tab === 'persetujuan' ? 'on' : ''} onClick={() => setTab('persetujuan')}><Ikon n="badge-check" />Persetujuan{d.perluSetuju > 0 && <span className="dn-n">{d.perluSetuju}</span>}</button></div>}
+      <button className={tab === 'persetujuan' ? 'on' : ''} onClick={() => setTab('persetujuan')}><Ikon n="users" />Semua pengajuan{d.perluSetuju > 0 && <span className="dn-n">{d.perluSetuju}</span>}</button></div>}
     {d && !d.finsAktif && <div className="warn" style={{ marginBottom: 12 }}>Sistem keuangan (FINS) belum terhubung, jadi pengajuan belum bisa dikirim. Draf tetap bisa disimpan.</div>}
     {tab === 'saya' ? (!d ? <div className="card"><div className="skel" style={{ height: 160 }} /></div> : !d.item.length
       ? <div className="card"><div className="empty"><Ikon n="hand-coins" />Belum ada pengajuan dana.<div style={{ marginTop: 10 }}><button className="btn sm auto" onClick={baru}><Ikon n="plus" />Ajukan Dana</button></div></div></div>
@@ -69,7 +74,7 @@ function KartuDana({ p, buka, tampilPengaju }: { p: Ringkas; buka: (id: number) 
 
 function Persetujuan({ buka }: { buka: (id: number) => void }) {
   const { galat } = useAplikasi();
-  const [riwayat, setRiwayat] = useState(false), [l, setL] = useState<Ringkas[] | null>(null);
+  const [riwayat, setRiwayat] = useState(true), [l, setL] = useState<Ringkas[] | null>(null);
   useEffect(() => {
     let aktif = true;
     setL(null); api<{ item: Ringkas[] }>('dana_tim', { riwayat: riwayat ? 1 : 0 }, true).then((x) => { if (aktif) setL(x.item); }).catch(galat);
@@ -77,7 +82,7 @@ function Persetujuan({ buka }: { buka: (id: number) => void }) {
   }, [riwayat, galat]);
   return (<>
     <div className="seg" style={{ marginBottom: 12, maxWidth: 420 }}>
-      <button className={!riwayat ? 'on' : ''} onClick={() => setRiwayat(false)}>Menunggu persetujuan</button><button className={riwayat ? 'on' : ''} onClick={() => setRiwayat(true)}>Riwayat tim</button></div>
+      <button className={riwayat ? 'on' : ''} onClick={() => setRiwayat(true)}>Semua pengajuan</button><button className={!riwayat ? 'on' : ''} onClick={() => setRiwayat(false)}>Menunggu atasan (lama)</button></div>
     {!l ? <div className="card"><div className="skel" style={{ height: 140 }} /></div> : !l.length ? <div className="card"><div className="empty"><Ikon n="badge-check" />{riwayat ? 'Belum ada riwayat.' : 'Tidak ada pengajuan yang menunggu persetujuan Anda.'}</div></div>
       : <div className="dn-daftar">{l.map((p) => <KartuDana key={p.id} p={p} buka={buka} tampilPengaju />)}</div>}
   </>);
@@ -109,7 +114,7 @@ function FormDana({ data, lama, selesai }: { data: DataSaya; lama: Detail | null
     } catch (e) { galat(e); setKirim(false); }
   };
   return (<>
-    <h3><Ikon n="hand-coins" />{lama ? 'Ubah' : 'Ajukan'} Dana</h3>
+    <BilahTutup judul={lama ? 'Ubah Pengajuan Dana' : 'Ajukan Dana'} />
     {lama?.status === 'revisi' && lama.finsCatatan && <div className="warn">Catatan Finance: {lama.finsCatatan}</div>}
     {lama?.status === 'ditolak_atasan' && lama.atasan.catatan && <div className="warn">Catatan atasan: {lama.atasan.catatan}</div>}
     <div className="row"><div><label>Divisi *</label><select value={v.divisi} onChange={(e) => setV({ ...v, divisi: e.target.value })}><option value="">— pilih —</option>
@@ -150,23 +155,27 @@ function FormDana({ data, lama, selesai }: { data: DataSaya; lama: Detail | null
       {lampLama.map((l) => <span key={l.id}><Ikon n="file-text" />{l.nama}<button type="button" onClick={() => setHapus((x) => [...x, l.id])} aria-label="Hapus"><Ikon n="x" /></button></span>)}
       {berkas.map((f, n) => <span key={n} className="baru"><Ikon n="file-text" />{f.name}<button type="button" onClick={() => setBerkas((x) => x.filter((_, j) => j !== n))} aria-label="Hapus"><Ikon n="x" /></button></span>)}
     </div>
-    <div className="note tiny" style={{ marginTop: 10 }}>Pengajuan akan dikirim ke <b>atasan langsung</b> Anda untuk disetujui (pengganti surat ACC SPV), lalu diproses Finance.</div>
+    <div className="note tiny" style={{ marginTop: 10 }}>Pengajuan langsung dikirim ke <b>Finance</b>. Setelah Finance mentransfer dana, bukti transfernya muncul di halaman ini dan status berubah menjadi <b>Selesai</b>.</div>
     <div className="row" style={{ marginTop: 12 }}>
       <button className="btn ghost" disabled={kirim} onClick={() => simpan('draf')}><Ikon n="check" />Simpan draf</button>
-      <button className="btn" disabled={kirim || !data.finsAktif} onClick={() => simpan('kirim')}>{kirim ? <><span className="spin" /> Mengirim…</> : <><Ikon n="send" />Kirim pengajuan</>}</button>
+      <button className="btn" disabled={kirim || !data.finsAktif} onClick={() => simpan('kirim')}>{kirim ? <><span className="spin" /> Mengirim…</> : <><Ikon n="send" />Kirim ke Finance</>}</button>
     </div>
+    <button type="button" className="btn ghost" style={{ marginTop: 8 }} onClick={tutupSheet}>Tutup</button>
   </>);
 }
 
 /* ---------------- detail ---------------- */
 function DetailDana({ id, segarkan }: { id: number; segarkan: () => void }) {
-  const { galat, toast, bukaSheet, tanya, yakin } = useAplikasi();
+  const { galat, toast, bukaSheet, tanya, yakin, tutupSheet } = useAplikasi();
   const [d, setD] = useState<Detail | null>(null), [data, setData] = useState<DataSaya | null>(null);
   const muat = useCallback(() => api<Detail>('dana_detail', { id }, true).then(setD).catch(galat), [id, galat]);
   useEffect(() => { muat(); }, [muat]);
-  if (!d) return <div className="skel" style={{ height: 320 }} />;
+  if (!d) return <><BilahTutup judul="Detail pengajuan" /><div className="skel" style={{ height: 320 }} /></>;
   const selesai = () => { muat(); segarkan(); };
-  const langkah = LANGKAH.findIndex(([, s]) => s.includes(d.status));
+  // langkah LPJ hanya tampil bila Finance memintanya
+  const langkahIni = LANGKAH.filter(([t]) => t !== 'LPJ' || d.perluLpj && d.cairNominal != null);
+  const langkah = langkahIni.findIndex(([, s]) => s.includes(d.status));
+  const transfer = d.lampiran.filter((x) => x.jenis === 'transfer');
   const ubah = async () => { const x = data ?? await api<DataSaya>('dana_saya', {}, true); setData(x); bukaSheet(<FormDana data={x} lama={d} selesai={segarkan} />, { besar: true }); };
   const batal = async () => {
     const a = await tanya('Alasan pembatalan (opsional)', '', { judul: 'Batalkan pengajuan' });
@@ -181,13 +190,20 @@ function DetailDana({ id, segarkan }: { id: number; segarkan: () => void }) {
   };
   const lamp = (j: string) => d.lampiran.filter((x) => x.jenis === j);
   return (<div>
+    <BilahTutup judul="Detail pengajuan" />
     <div className="dn-det-kepala"><div style={{ minWidth: 0 }}><div className="tiny muted">{d.nomor || 'Belum bernomor'}{d.diajukan && ' · ' + waktuAjukan(d.diajukan)}</div>
       <h3 style={{ margin: '2px 0' }}>{d.kebutuhan || '(tanpa judul)'}</h3><div className="tiny">{d.pengaju}{d.jabatan && ` · ${d.jabatan}`}{d.divisi && ` · ${d.divisi}`}</div></div>
       <div style={{ textAlign: 'right' }}><div className="dn-total">{rupiah(d.total)}</div><span className={'badge ' + (WARNA[d.status] ?? '')}>{d.statusLabel}</span></div></div>
-    {!['draf', 'batal', 'ditolak', 'ditolak_atasan'].includes(d.status) && <div className="dn-langkah">{LANGKAH.map(([t], n) =>
+    {!['draf', 'batal', 'ditolak', 'ditolak_atasan'].includes(d.status) && <div className="dn-langkah" style={{ gridTemplateColumns: `repeat(${langkahIni.length},1fr)` }}>{langkahIni.map(([t], n) =>
       <div key={t} className={n < langkah || d.status === 'selesai' ? 'lewat' : n === langkah ? 'kini' : ''}><i />{t}</div>)}</div>}
     {d.finsCatatan && ['revisi', 'ditolak', 'lpj'].includes(d.status) && <div className="warn" style={{ marginTop: 10 }}><b>Catatan Finance:</b> {d.finsCatatan}</div>}
     {d.status === 'ditolak_atasan' && d.atasan.catatan && <div className="warn" style={{ marginTop: 10 }}><b>Catatan atasan:</b> {d.atasan.catatan}</div>}
+    {transfer.length > 0 && <div className="card dn-tf">
+      <h3><Ikon n="badge-check" />Bukti transfer dari Finance</h3>
+      {d.cairNominal != null && <div className="tiny muted">Ditransfer {rupiah(d.cairNominal)}{d.cairTanggal && ' · ' + tglPendek(d.cairTanggal)} ke {d.bank.nama} {d.bank.rekening}</div>}
+      <div className="dn-tf-isi">{transfer.map((l) => <a key={l.id} href={l.url} target="_blank" rel="noreferrer">
+        {l.mime.startsWith('image/') ? <img src={l.url} alt={l.nama} /> : <span className="ik-b"><Ikon n="file-text" />{l.nama}</span>}</a>)}</div>
+    </div>}
     <div className="row" style={{ marginTop: 12, flexWrap: 'wrap' }}>
       {d.boleh.putus && <><button className="btn green auto" onClick={() => putus(true)}><Ikon n="check" />Setujui</button><button className="btn ghost auto red-teks" onClick={() => putus(false)}><Ikon n="x" />Tolak</button></>}
       {d.boleh.ubah && <button className="btn auto" onClick={ubah}><Ikon n="pencil" />{d.status === 'draf' ? 'Lanjutkan & kirim' : 'Perbaiki & kirim ulang'}</button>}
@@ -211,13 +227,14 @@ function DetailDana({ id, segarkan }: { id: number; segarkan: () => void }) {
           {d.lpjTotal != null && <><div className="kv"><span>Realisasi (LPJ)</span><b>{rupiah(d.lpjTotal)}</b></div>
             <div className="kv"><span>{d.cairNominal - d.lpjTotal >= 0 ? 'Sisa dana' : 'Kekurangan'}</span><b>{rupiah(Math.abs(d.cairNominal - d.lpjTotal))}</b></div></>}</div>}
         <div className="card"><h3><Ikon n="image" />Lampiran</h3>
-          {(['bukti', 'transfer', 'nota'] as const).map((j) => lamp(j).length > 0 && <div key={j}><div className="tiny muted" style={{ margin: '4px 0' }}>{j === 'bukti' ? 'Bukti barang / jasa' : j === 'transfer' ? 'Bukti transfer dari Finance' : 'Nota LPJ'}</div>
+          {(['bukti', 'nota'] as const).map((j) => lamp(j).length > 0 && <div key={j}><div className="tiny muted" style={{ margin: '4px 0' }}>{j === 'bukti' ? 'Bukti barang / jasa' : 'Nota LPJ'}</div>
             <div className="dn-lamp">{lamp(j).map((l) => <a key={l.id} href={l.url} target="_blank" rel="noreferrer">{l.mime.startsWith('image/') ? <img src={l.url} alt={l.nama} /> : <span className="ik-b"><Ikon n="file-text" /></span>}<span>{l.nama}</span></a>)}</div></div>)}
-          {!d.lampiran.length && <div className="tiny muted">Tidak ada lampiran.</div>}</div>
+          {!lamp('bukti').length && !lamp('nota').length && <div className="tiny muted">Tidak ada lampiran.</div>}</div>
         <div className="card"><h3><Ikon n="history" />Riwayat</h3>
           <ul className="dn-riwayat">{d.riwayat.map((r) => <li key={r.id}><b>{r.label}</b>{r.catatan && <span>{r.catatan}</span>}<small>{r.oleh} · {String(r.waktu).slice(0, 16)}</small></li>)}</ul></div>
       </div>
     </div>
+    <button type="button" className="btn ghost" style={{ marginTop: 4 }} onClick={tutupSheet}>Tutup</button>
   </div>);
 }
 
@@ -235,7 +252,7 @@ function FormLpj({ d, selesai }: { d: Detail; selesai: () => void }) {
     } catch (e) { galat(e); setKirim(false); }
   };
   return (<>
-    <h3><Ikon n="file-text" />LPJ · {d.kebutuhan}</h3>
+    <BilahTutup judul={'LPJ · ' + d.kebutuhan} />
     <div className="tiny muted">Isi pemakaian dana yang sebenarnya dan lampirkan nota / kuitansi. Dana dicairkan: <b>{rupiah(cair)}</b>.</div>
     {item.map((x, n) => <div key={n} className="row" style={{ alignItems: 'flex-end' }}>
       <div style={{ flex: 3 }}><label>Item</label><input value={x.item} onChange={(e) => setItem((a) => a.map((y, j) => (j === n ? { ...y, item: e.target.value } : y)))} /></div>
@@ -248,5 +265,6 @@ function FormLpj({ d, selesai }: { d: Detail; selesai: () => void }) {
     <input type="file" multiple accept="image/*,application/pdf" onChange={(e) => setNota([...(e.target.files ?? [])].filter((f) => f.size <= MAKS).slice(0, 15))} />
     <label>Catatan <span className="tiny muted">(opsional)</span></label><textarea rows={2} value={catatan} onChange={(e) => setCatatan(e.target.value)} />
     <button className="btn" style={{ marginTop: 12 }} disabled={kirim} onClick={simpan}>{kirim ? <><span className="spin" /> Mengirim…</> : <><Ikon n="send" />Kirim LPJ</>}</button>
+    <button type="button" className="btn ghost" style={{ marginTop: 8 }} onClick={tutupSheet}>Tutup</button>
   </>);
 }
