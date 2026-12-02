@@ -19,6 +19,8 @@ export const NAV: ItemNav[] = [
   { k: 'kpiku', href: '/kpi', t: 'KPI Saya', ic: 'target', g: 'Saya', s: bukanDir, siap: true },
   { k: 'asetku', href: '/aset-saya', t: 'Aset Saya', ic: 'briefcase', g: 'Saya', s: bukanDir, siap: true },
   { k: 'dana', href: '/dana', t: 'Pengajuan Dana', ic: 'hand-coins', g: 'Saya', s: () => true, siap: true },
+  { k: 'refund', href: '/refund', t: 'Pengajuan Refund', ic: 'undo-2', g: 'Saya', s: () => true, siap: true },
+  { k: 'cashback', href: '/cashback', t: 'Pengajuan Cashback', ic: 'banknote', g: 'Saya', s: () => true, siap: true },
   { k: 'dash', href: '/dashboard', t: 'Dashboard', ic: 'layout-dashboard', g: 'Kelola', s: adm, siap: true },
   { k: 'ai', href: '/asisten', t: 'AI Asisten', ic: 'sparkles', g: 'Kelola', s: adm, siap: true },
   { k: 'inbox', href: '/persetujuan', t: 'Persetujuan', ic: 'inbox', g: 'Kelola', s: penyetuju, cnt: 'total', siap: true },

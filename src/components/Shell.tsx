@@ -20,7 +20,7 @@ const KATA_MENU: Record<string, string> = {
   kar: 'pegawai staff kontrak data karyawan', org: 'bagan atasan bawahan jabatan unit divisi', rek: 'lowongan loker pelamar kandidat cv flyer',
   soal: 'tes ujian pilihan ganda rekrutmen', cab: 'kantor radius lokasi', aset: 'kendaraan pajak stnk inventaris barang laptop',
   lapabs: 'rekap excel', lapcuti: 'rekap', laplembur: 'overtime rekap', lapdinas: 'dlk luar kota', pay: 'gaji penggajian',
-  info: 'libur pengumuman', set: 'setting jam kerja toleransi', backup: 'cadangan spreadsheet', profil: 'akun pin foto',
+  refund: 'pengembalian uang peserta orang tua batal', cashback: 'sekolah guru potongan peserta kompetisi', dana: 'uang anggaran biaya', info: 'libur pengumuman', set: 'setting jam kerja toleransi', backup: 'cadangan spreadsheet', profil: 'akun pin foto',
 };
 const normal = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 

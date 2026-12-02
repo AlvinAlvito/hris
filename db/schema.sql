@@ -800,6 +800,62 @@ CREATE TABLE IF NOT EXISTS dana_riwayat (
   CONSTRAINT fk_dana_riwayat FOREIGN KEY (pengajuan_id) REFERENCES dana_pengajuan(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Pengajuan Refund & Cashback (konsep sama dengan Pengajuan Dana: diajukan karyawan di HRIS, diproses Finance di FINS)
+CREATE TABLE IF NOT EXISTS klaim_pengajuan (
+  id              INT AUTO_INCREMENT PRIMARY KEY,
+  jenis           ENUM('refund','cashback') NOT NULL,
+  user_id         INT NOT NULL,                        -- pengaju (admin refund / penanggung jawab cashback)
+  divisi          VARCHAR(120) NOT NULL DEFAULT '',
+  penerima_nama   VARCHAR(160) NOT NULL DEFAULT '',    -- refund: pemohon refund · cashback: nama pengajuan (guru / PIC sekolah)
+  penerima_hp     VARCHAR(30)  NOT NULL DEFAULT '',
+  kompetisi       VARCHAR(160) NOT NULL DEFAULT '',
+  alasan          TEXT,                                -- refund: alasan · cashback: keterangan
+  sekolah         VARCHAR(200) NOT NULL DEFAULT '',    -- cashback
+  provinsi        VARCHAR(80)  NOT NULL DEFAULT '',
+  kota            VARCHAR(120) NOT NULL DEFAULT '',
+  jumlah_peserta  INT NULL,
+  potongan        DECIMAL(18,2) NULL,                  -- cashback per peserta
+  metode          ENUM('transfer','tunai') NOT NULL DEFAULT 'transfer',
+  nominal         DECIMAL(18,2) NOT NULL DEFAULT 0,
+  bank_nama       VARCHAR(60)  NOT NULL DEFAULT '',
+  bank_rekening   VARCHAR(40)  NOT NULL DEFAULT '',
+  bank_atas_nama  VARCHAR(160) NOT NULL DEFAULT '',
+  status          ENUM('draf','dikirim','verifikasi','revisi','direktur','pencairan','selesai','ditolak','batal') NOT NULL DEFAULT 'draf',
+  fins_nomor      VARCHAR(30)  NOT NULL DEFAULT '',
+  fins_versi      INT NOT NULL DEFAULT 0,
+  fins_catatan    VARCHAR(1000) NOT NULL DEFAULT '',
+  cair_nominal    DECIMAL(18,2) NULL,
+  cair_tanggal    DATE NULL,
+  diajukan_at     DATETIME NULL,
+  created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX (jenis, user_id, status), INDEX (jenis, status),
+  CONSTRAINT fk_klaim_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS klaim_lampiran (
+  id            INT AUTO_INCREMENT PRIMARY KEY,
+  klaim_id      INT NOT NULL,
+  jenis         ENUM('acc','bukti','transfer') NOT NULL DEFAULT 'bukti',   -- acc = surat ACC SPV/Manager (refund)
+  nama          VARCHAR(200) NOT NULL,
+  path          VARCHAR(255) NOT NULL,
+  mime          VARCHAR(100) NOT NULL DEFAULT '',
+  ukuran        INT NOT NULL DEFAULT 0,
+  sidik         CHAR(40) NOT NULL DEFAULT '',
+  created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (klaim_id, jenis),
+  CONSTRAINT fk_klaim_lampiran FOREIGN KEY (klaim_id) REFERENCES klaim_pengajuan(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS klaim_riwayat (
+  id            INT AUTO_INCREMENT PRIMARY KEY,
+  klaim_id      INT NOT NULL,
+  status        VARCHAR(20) NOT NULL DEFAULT '',
+  catatan       VARCHAR(1000) NOT NULL DEFAULT '',
+  oleh_nama     VARCHAR(160) NOT NULL DEFAULT '',
+  created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (klaim_id),
+  CONSTRAINT fk_klaim_riwayat FOREIGN KEY (klaim_id) REFERENCES klaim_pengajuan(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- kotak keluar integrasi HRIS -> FINS (dikirim ulang sampai berhasil)
 CREATE TABLE IF NOT EXISTS integrasi_outbox (
   id            BIGINT AUTO_INCREMENT PRIMARY KEY,

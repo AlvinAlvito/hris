@@ -3,6 +3,7 @@ import { Gagal } from '@/lib/http';
 import { jalankanDalamKonteks } from '@/lib/konteks';
 import { verifikasiPesan } from '@/lib/fins';
 import { statusDariFins } from '@/server/aksi/dana';
+import { klaimDariFins } from '@/server/aksi/klaim';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -10,6 +11,7 @@ export const dynamic = 'force-dynamic';
 /* Pintu masuk pesan dari FINS (antar-server, bertanda tangan HMAC). Bukan untuk browser. */
 const PENANGAN: Record<string, (d: Record<string, any>) => Promise<unknown>> = {
   'pengajuan.status': statusDariFins,
+  'klaim.status': klaimDariFins,
   'ping': async () => ({ pong: true }),
 };
 
