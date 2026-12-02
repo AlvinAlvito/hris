@@ -3,7 +3,7 @@
    - Pesan keluar dicatat di integrasi_outbox lalu dikirim; bila FINS tidak bisa dihubungi, dikirim ulang oleh
      penjadwal (server/pengingat.ts) dengan jeda makin panjang. FINS memproses secara idempoten. */
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { exec, q } from './db';
 import { gagal } from './http';
@@ -91,6 +91,15 @@ export async function simpanLampiranDana(buf: Buffer, awalan: string): Promise<{
   await mkdir(path.join(folderPenyimpanan('private'), sub), { recursive: true });
   await writeFile(path.join(folderPenyimpanan('private'), rel), buf);
   return { path: rel, mime: j.mime, ukuran: buf.length, sidik: sidik(buf) };
+}
+/* hapus berkas lampiran (dipakai saat pengajuan dihapus dari FINS); berkas yang masih dipakai baris lain dibiarkan */
+export async function hapusLampiranDana(paths: string[]): Promise<void> {
+  for (const rel of new Set(paths)) {
+    const r = await q('SELECT (SELECT COUNT(*) FROM dana_lampiran WHERE path=?) + (SELECT COUNT(*) FROM klaim_lampiran WHERE path=?) n', [rel, rel]);
+    if (Number(r[0]?.n ?? 0) > 0) continue;
+    const p = jalurAman(folderPenyimpanan('private'), rel);
+    if (p) await unlink(p).catch(() => {});
+  }
 }
 export async function bacaLampiranDana(rel: string): Promise<Buffer | null> {
   const p = jalurAman(folderPenyimpanan('private'), rel);

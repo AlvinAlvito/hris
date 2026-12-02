@@ -5,7 +5,7 @@ import { exec, q, q1, sisipkan, transaksi, type Baris } from '@/lib/db';
 import { gagal, i, s } from '@/lib/http';
 import { isAdminUp, logAksi, need, type User } from '@/lib/aturan';
 import { beriTahu } from '@/lib/notifikasi';
-import { antrekanKeFins, bacaLampiranDana, finsAktif, kirimKeFins, sidik, simpanLampiranDana } from '@/lib/fins';
+import { antrekanKeFins, bacaLampiranDana, finsAktif, hapusLampiranDana, kirimKeFins, sidik, simpanLampiranDana } from '@/lib/fins';
 import type { KumpulanAksi } from '../daftar';
 
 export const LABEL_DANA: Record<string, string> = {
@@ -83,6 +83,21 @@ export async function statusDariFins(d: Record<string, any>) {
       judul: `Pengajuan dana ${d.nomor ? d.nomor + ' ' : ''}${PESAN_STATUS[status].split('.')[0]}`,
       isi: `"${p.nama_kebutuhan}" ${PESAN_STATUS[status]}.${d.catatan ? ' Catatan Finance: ' + String(d.catatan).slice(0, 200) : ''}` });
   }
+  return { ok: true };
+}
+
+/* Super Admin FINS menghapus pengajuan (mis. data uji coba) → salinan di HRIS ikut dihapus beserta lampiran & riwayatnya */
+export async function hapusDariFins(d: Record<string, any>) {
+  const p = await q1('SELECT id, nama_kebutuhan, fins_nomor FROM dana_pengajuan WHERE id=?', [Number(d.hris_id)]);
+  if (!p) return { abaikan: true };   // sudah tidak ada (pesan ganda)
+  const paths = (await q('SELECT path FROM dana_lampiran WHERE pengajuan_id=?', [p.id])).map((x) => String(x.path));
+  await transaksi(async () => {
+    await exec("DELETE FROM integrasi_outbox WHERE status<>'terkirim' AND (kunci LIKE ? OR kunci LIKE ?)", [`kirim:${p.id}:%`, `lpj:${p.id}:%`]);
+    await exec('DELETE FROM dana_pengajuan WHERE id=?', [p.id]);
+  });
+  await hapusLampiranDana(paths);
+  await exec('INSERT INTO log_aktivitas (user_id,aksi,keterangan,ip,ua) VALUES (NULL,?,?,?,?)',
+    ['hapus_dana_fins', `Pengajuan dana ${d.nomor || p.fins_nomor || '#' + p.id} "${String(p.nama_kebutuhan).slice(0, 200)}" dihapus dari FINS`, 'fins', 'integrasi']);
   return { ok: true };
 }
 

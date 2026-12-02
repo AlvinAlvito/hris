@@ -2,8 +2,8 @@ import { NextResponse } from 'next/server';
 import { Gagal } from '@/lib/http';
 import { jalankanDalamKonteks } from '@/lib/konteks';
 import { verifikasiPesan } from '@/lib/fins';
-import { statusDariFins } from '@/server/aksi/dana';
-import { klaimDariFins } from '@/server/aksi/klaim';
+import { hapusDariFins, statusDariFins } from '@/server/aksi/dana';
+import { klaimDariFins, klaimHapusDariFins } from '@/server/aksi/klaim';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -12,6 +12,8 @@ export const dynamic = 'force-dynamic';
 const PENANGAN: Record<string, (d: Record<string, any>) => Promise<unknown>> = {
   'pengajuan.status': statusDariFins,
   'klaim.status': klaimDariFins,
+  'pengajuan.hapus': hapusDariFins,
+  'klaim.hapus': klaimHapusDariFins,
   'ping': async () => ({ pong: true }),
 };
 
