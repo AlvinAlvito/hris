@@ -75,10 +75,16 @@ export function FormIzin({ jenis, selesai }: { jenis: 'izin' | 'setengah_hari' |
 
 /* ---------- cuti ---------- */
 const JENIS_CUTI = ['Cuti Tahunan', 'Cuti Melahirkan', 'Cuti Penting'];   // sakit & izin harian lewat form Izin / Sakit
+const NAMA_HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const keKunci = (d: Date) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const tglPendek = (t: string) => { const [y, b, d] = t.split('-').map(Number); return `${NAMA_HARI[new Date(y, b - 1, d).getDay()]}, ${d} ${BLN[b - 1]} ${y}`; };
 export function FormCuti({ selesai }: { selesai: Selesai }) {
   const { me, settings, tutupSheet, toast, galat } = useAplikasi();
   const opsi = JENIS_CUTI.filter((j) => !(j === 'Cuti Tahunan' && !me?.cutiAktif));
   const [jenis, setJenis] = useState(opsi[0]);
+  // arahan HRD 2 Des 2026: pilih dulu berapa hari (1–12); 1 hari cukup satu tanggal, lebih dari 1 baru rentang tanggal
+  const [jumlah, setJumlah] = useState(1);
   const [mulai, setMulai] = useState(todayStr());
   const [akhir, setAkhir] = useState(todayStr());
   const [alasan, setAlasan] = useState('');
@@ -86,29 +92,51 @@ export function FormCuti({ selesai }: { selesai: Selesai }) {
   const [libur, setLibur] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(0);
   const [kirim, setKirim] = useState(false);
+  const kalender = jenis === 'Cuti Melahirkan';   // cuti melahirkan: hari kalender, rentang tanggal bebas
 
+  useEffect(() => { api<{ pending: number }>('cuti_saya', {}, true).then((d) => setPending(d.pending)).catch(() => {}); }, []);
   useEffect(() => {
-    api<{ pending: number }>('cuti_saya', {}, true).then((d) => setPending(d.pending)).catch(() => {});
     if (!settings.liburNasionalAktif) return;
-    const th = new Set([mulai.slice(0, 4), akhir.slice(0, 4)]);
+    const th = new Set([mulai.slice(0, 4), akhir.slice(0, 4), String(+mulai.slice(0, 4) + 1)]);
     th.forEach((t) => api<{ tanggal: string; nama: string }[]>('info_libur', { tahun: +t }, true)
       .then((l) => setLibur((x) => ({ ...x, ...Object.fromEntries(l.map((y) => [y.tanggal, y.nama])) }))).catch(() => {}));
   }, [mulai, akhir, settings.liburNasionalAktif]);
 
-  const hari = useMemo(() => {
-    if (!mulai || !akhir || akhir < mulai) return 0;
-    const jk: Record<string, unknown> = settings.jadwalKerja ?? {}, kal = jenis === 'Cuti Melahirkan';
-    let n = 0;
+  /* alasan sebuah tanggal tidak dihitung cuti (null = hari kerja) */
+  const bukanKerja = useMemo(() => {
+    const jk: Record<string, unknown> = settings.jadwalKerja ?? {};
+    return (key: string): string | null => {
+      if (kalender) return null;
+      const d = new Date(key + 'T00:00:00');
+      if (!jk[d.getDay() || 7]) return `libur mingguan (${NAMA_HARI[d.getDay()]})`;
+      return libur[key] ?? null;
+    };
+  }, [settings.jadwalKerja, libur, kalender]);
+  // jumlah hari / tanggal mulai / data libur berubah → tanggal selesai = tanggal yang mencakup N hari kerja
+  useEffect(() => {
+    if (kalender) return;
+    if (jumlah <= 1) { setAkhir(mulai); return; }
+    const d = new Date(mulai + 'T00:00:00');
+    let n = bukanKerja(mulai) ? 0 : 1;
+    for (let k = 0; n < jumlah && k < 120; k++) { d.setDate(d.getDate() + 1); if (!bukanKerja(keKunci(d))) n++; }
+    setAkhir(keKunci(d));
+  }, [jumlah, mulai, kalender, bukanKerja]);
+
+  const { hari, terlewat } = useMemo(() => {
+    if (!mulai || !akhir || akhir < mulai) return { hari: 0, terlewat: [] as string[] };
+    let n = 0; const l: string[] = [];
     for (const d = new Date(mulai + 'T00:00:00'), b = new Date(akhir + 'T00:00:00'); d <= b; d.setDate(d.getDate() + 1)) {
-      const key = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-      if (kal || (jk[d.getDay() || 7] && !libur[key])) n++;
+      const key = keKunci(d), ket = bukanKerja(key);
+      if (!ket) n++; else if (libur[key]) l.push(`${tglPendek(key)}: ${ket}`);
     }
-    return n;
-  }, [mulai, akhir, jenis, libur, settings.jadwalKerja]);
+    return { hari: n, terlewat: l };
+  }, [mulai, akhir, bukanKerja, libur]);
   const hariLibur = ['', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'].filter((_, d) => d > 0 && !(settings.jadwalKerja ?? {})[d]).join(' & ') || 'tanpa hari libur mingguan';
   const sisa = (me?.sisa ?? 0) - pending;
+  const liburMulai = !kalender && jumlah === 1 ? bukanKerja(mulai) : null;
 
   const ajukan = async () => {
+    if (hari <= 0) { toast(liburMulai ? `${tglPendek(mulai)} adalah hari libur (${liburMulai}), tidak perlu mengajukan cuti.` : 'Pilih tanggal yang jatuh pada hari kerja', true); return; }
     setKirim(true);
     try {
       const r = await api<{ pesan: string }>('cuti_ajukan', { jenis, mulai, selesai: akhir, alasan: alasan.trim(), buktiLink: buktiLink.trim(), buktiFile: await dataBukti(buktiFile) });
@@ -120,22 +148,40 @@ export function FormCuti({ selesai }: { selesai: Selesai }) {
       <h3>Ajukan Cuti</h3>
       <label>Jenis</label>
       <select value={jenis} onChange={(e) => setJenis(e.target.value)}>{opsi.map((j) => <option key={j}>{j}</option>)}</select>
-      <div className="row">
-        <div><label>Tanggal mulai</label><input type="date" value={mulai} onChange={(e) => { setMulai(e.target.value); if (akhir < e.target.value) setAkhir(e.target.value); }} /></div>
-        <div><label>Tanggal selesai</label><input type="date" value={akhir} min={mulai} onChange={(e) => setAkhir(e.target.value)} /></div>
-      </div>
-      <div className="note" style={{ marginTop: 10 }}>
-        <b>{hari} hari</b> {jenis === 'Cuti Melahirkan' ? '(hari kalender)' : `(hari kerja; ${hariLibur}${settings.liburNasionalAktif ? ' & tanggal merah' : ''} tidak dihitung)`}
-        {jenis === 'Cuti Tahunan'
-          ? <><br />Memotong saldo cuti tahunan. Sisa tersedia: <b>{sisa} hari</b>{hari > sisa && <><br /><span style={{ color: 'var(--danger)' }}>Melebihi sisa cuti</span></>}</>
-          : <><br />Tidak memotong saldo cuti tahunan.</>}
-      </div>
+      {kalender ? (
+        <div className="row">
+          <div><label>Tanggal mulai</label><input type="date" value={mulai} onChange={(e) => { setMulai(e.target.value); if (akhir < e.target.value) setAkhir(e.target.value); }} /></div>
+          <div><label>Tanggal selesai</label><input type="date" value={akhir} min={mulai} onChange={(e) => setAkhir(e.target.value)} /></div>
+        </div>
+      ) : (<>
+        <label>Berapa hari?</label>
+        <select value={jumlah} onChange={(e) => setJumlah(+e.target.value)}>
+          {Array.from({ length: 12 }, (_, k) => k + 1).map((n) => <option key={n} value={n}>{n} hari</option>)}
+        </select>
+        {jumlah === 1
+          ? <><label>Tanggal cuti</label><input type="date" value={mulai} onChange={(e) => e.target.value && setMulai(e.target.value)} /></>
+          : <div className="row">
+            <div><label>Tanggal mulai</label><input type="date" value={mulai} onChange={(e) => e.target.value && setMulai(e.target.value)} /></div>
+            <div><label>Tanggal selesai</label><input type="date" value={akhir} min={mulai} onChange={(e) => e.target.value && setAkhir(e.target.value)} /></div>
+          </div>}
+      </>)}
+      {liburMulai
+        ? <div className="note" style={{ marginTop: 10, borderColor: 'var(--warning)' }}><b>{tglPendek(mulai)}</b> adalah hari libur ({liburMulai}). Tidak perlu mengajukan cuti, pilih tanggal lain.</div>
+        : <div className="note" style={{ marginTop: 10 }}>
+          <b>{hari} hari</b> {kalender ? '(hari kalender)' : `(hari kerja; ${hariLibur}${settings.liburNasionalAktif ? ' & tanggal merah' : ''} tidak dihitung)`}
+          {!kalender && jumlah > 1 && <><br />{tglPendek(mulai)} – {tglPendek(akhir)}</>}
+          {!kalender && jumlah > 1 && hari > 0 && hari !== jumlah && <><br /><span style={{ color: 'var(--warning)' }}>Rentang ini berisi {hari} hari kerja, bukan {jumlah} hari.</span></>}
+          {terlewat.length > 0 && <><br /><span className="tiny muted">Tidak dihitung: {terlewat.join(' · ')}</span></>}
+          {jenis === 'Cuti Tahunan'
+            ? <><br />Memotong saldo cuti tahunan. Sisa tersedia: <b>{sisa} hari</b>{hari > sisa && <><br /><span style={{ color: 'var(--danger)' }}>Melebihi sisa cuti</span></>}</>
+            : <><br />Tidak memotong saldo cuti tahunan.</>}
+        </div>}
       <label>Alasan / keterangan <span className="tiny muted">(opsional)</span></label>
       <textarea maxLength={1000} value={alasan} onChange={(e) => setAlasan(e.target.value)} placeholder="Boleh dikosongkan" />
       <InputBuktiPengajuan link={buktiLink} setLink={setBuktiLink} file={buktiFile} setFile={setBuktiFile} />
       <div className="row">
         <button className="btn ghost sm" onClick={tutupSheet}>Batal</button>
-        <button className="btn sm" disabled={kirim} onClick={ajukan}>Kirim Pengajuan</button>
+        <button className="btn sm" disabled={kirim || hari <= 0} onClick={ajukan}>Kirim Pengajuan</button>
       </div>
     </>
   );

@@ -3,7 +3,7 @@
 import { exec, nilai, q, q1 } from '@/lib/db';
 import { gagal, i, s, teksPanjang } from '@/lib/http';
 import {
-  cutiAktif, cutiPending, hitungHari, jadwalHari, jamTeks, KET_TETAP_KERJA, labelJenis, labelKet, logAksi, need,
+  cutiAktif, cutiPending, hitungHari, jadwalHari, jamTeks, KET_TETAP_KERJA, labelJenis, labelKet, liburResmi, logAksi, need,
   perluRekomendasi, sisaCuti, sudahAdaAbsensi,
 } from '@/lib/aturan';
 import { cutiRow, ketRow, pengajuanRow, userPublik } from '@/lib/format';
@@ -31,7 +31,14 @@ export const aksiPengajuan: KumpulanAksi = {
     if (!POLA_TGL.test(mulai) || !POLA_TGL.test(selesai)) gagal('Tanggal tidak sah');
     // alasan cuti opsional
     const hari = await hitungHari(mulai, selesai, jenis);
-    if (hari <= 0) gagal('Rentang tanggal tidak valid');
+    if (selesai < mulai) gagal('Tanggal selesai tidak boleh sebelum tanggal mulai');
+    if (hari <= 0) {
+      // semua tanggal jatuh pada hari libur: sebutkan liburnya agar jelas (sebelumnya hanya "Rentang tanggal tidak valid")
+      const lb = await liburResmi(mulai);
+      gagal(mulai === selesai
+        ? `${tglId(mulai)} adalah hari libur${lb ? ` (${lb.nama})` : ' mingguan'}, tidak perlu mengajukan cuti.`
+        : `Semua tanggal ${tglId(mulai)} – ${tglId(selesai)} jatuh pada hari libur, tidak perlu mengajukan cuti.`);
+    }
     if (jenis === 'Cuti Tahunan') {
       if (!cutiAktif(u)) gagal('Anda belum berhak cuti tahunan');
       const sisa = (await sisaCuti(u, mulai)) - (await cutiPending(u, mulai));
