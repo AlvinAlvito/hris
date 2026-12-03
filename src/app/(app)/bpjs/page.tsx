@@ -21,13 +21,14 @@ export default function Bpjs() {
     if (saring === 'ikut' && !x.ikut) return false;
     if (saring === 'tidak' && x.ikut) return false;
     if (saring === 'tanpaKartu' && (!x.ikut || x.kartu)) return false;
+    if (saring === 'lain' && !x.lain) return false;
     const q = cari.trim().toLowerCase();
     return !q || `${x.nama} ${x.nik} ${x.kartu} ${x.ktp} ${x.dept}`.toLowerCase().includes(q);
   }), [d, cari, saring]);
   const peserta = (d?.baris ?? []).filter((x: Data) => x.ikut);
   const jumlah = (k: string) => peserta.reduce((a: number, x: Data) => a + x[k], 0);
   const tk = jenis === 'tk', adaJp = tk && peserta.some((x: Data) => x.ikutJp);
-  const s = d?.setelan;
+  const s = d?.setelan, nLain = (d?.baris ?? []).filter((x: Data) => x.lain).length;
 
   return (<>
     <div className="seg" style={{ marginBottom: 12, maxWidth: 520 }}>
@@ -41,24 +42,29 @@ export default function Bpjs() {
       <div className="card">
         <div className="page-head" style={{ margin: 0 }}><h3 style={{ margin: 0 }}><Ikon n="shield-check" />{NAMA[jenis]}</h3>
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <button className="btn sm ghost auto" onClick={() => bukaSheet(<FormPesertaLain jenis={jenis} selesai={muat} />)} title="Peserta BPJS yang tidak punya akun karyawan di HRIS"><Ikon n="user-plus" />Tambah non-karyawan</button>
             <button className="btn sm ghost auto" onClick={() => bukaSheet(<ImportBpjs jenis={jenis} selesai={muat} />, { besar: true })}><Ikon n="upload" />Import Excel</button>
             <button className="btn sm ghost auto" onClick={() => unduhRincianBpjs(d, periodeTeks(todayStr().slice(0, 7))).catch(galat)}><Ikon n="download" />Rincian iuran (Excel)</button></div></div>
         <div className="tiny muted" style={{ marginTop: 6 }}>
           {tk ? <>Tarif: JKK {s.jkk}% · JKM {s.jkm}% · JHT {s.jht_p}% perusahaan + {s.jht_k}% karyawan{adaJp && <> · JP {s.jp_p}% + {s.jp_k}%</>}. NPP: <b>{d.npp || '— (isi di Aturan & Kebijakan)'}</b></>
             : <>Tarif: {s.bpjs_kes_p}% perusahaan + {s.bpjs_kes_k}% karyawan, batas upah {rupiah(s.bpjs_kes_batas)}.</>}
-          {' '}Iuran karyawan otomatis dipotong di slip gaji. Upah BPJS kosong = gaji pokok + tunjangan tetap.</div>
+          {' '}Iuran karyawan otomatis dipotong di slip gaji. Upah BPJS kosong = gaji pokok + tunjangan tetap.
+          {nLain > 0 && <> Termasuk {nLain} peserta bukan karyawan (tidak lewat slip gaji).</>}</div>
         <div className="row" style={{ marginTop: 10, gap: 8, flexWrap: 'wrap' }}>
           <input placeholder="Cari nama, NIK, nomor kartu…" value={cari} onChange={(e) => setCari(e.target.value)} style={{ flex: '2 1 240px' }} />
           <select value={saring} onChange={(e) => setSaring(e.target.value)} style={{ flex: '1 1 180px' }}>
-            <option value="semua">Semua karyawan aktif ({d.baris.length})</option><option value="ikut">Peserta ({peserta.length})</option>
-            <option value="tidak">Tidak ikut ({d.baris.length - peserta.length})</option><option value="tanpaKartu">Peserta tanpa nomor kartu</option></select></div>
+            <option value="semua">Semua ({d.baris.length})</option><option value="ikut">Peserta ({peserta.length})</option>
+            <option value="tidak">Tidak ikut ({d.baris.length - peserta.length})</option><option value="tanpaKartu">Peserta tanpa nomor kartu</option>
+            {nLain > 0 && <option value="lain">Bukan karyawan ({nLain})</option>}</select></div>
         <div className="tblwrap"><table><thead><tr><th>Karyawan</th><th>{tk ? 'No. KPJ' : 'No. Kartu'}</th><th>NIK KTP</th><th>Tgl lahir</th><th className="r">Upah</th>
           {tk ? <><th className="r">JKK</th><th className="r">JKM</th><th className="r">JHT perusahaan</th><th className="r">JHT karyawan</th>{adaJp && <><th className="r">JP perusahaan</th><th className="r">JP karyawan</th></>}</>
             : <><th className="r">Perusahaan</th><th className="r">Karyawan</th></>}
           <th className="r">Total</th><th /></tr></thead><tbody>
           {tampil.map((x: Data) => (
             <tr key={x.id} style={{ opacity: x.ikut ? 1 : 0.55 }}>
-              <td><b>{x.nama}</b><div className="tiny muted">{x.nik} · {x.jabatan || x.dept}</div></td>
+              <td><b>{x.nama}</b>{x.lain
+                ? <div className="tiny muted"><span className="badge b-purple" style={{ marginRight: 6 }}>Bukan karyawan</span>{x.keterangan}</div>
+                : <div className="tiny muted">{x.nik} · {x.jabatan || x.dept}</div>}</td>
               <td className="num">{x.kartu || (x.ikut ? <span className="badge b-amber">kosong</span> : '—')}</td>
               <td className="num tiny">{x.ktp || '—'}</td><td className="tiny">{x.lahir ? tglPendek(x.lahir) : '—'}</td>
               <td className="r num">{x.ikut ? <>{rupiah(x.upah)}{!x.upahKhusus && <div className="tiny muted">ikut gaji</div>}</> : <span className="badge b-gray">tidak ikut</span>}</td>
@@ -67,7 +73,7 @@ export default function Bpjs() {
                 {adaJp && <><td className="r num">{x.ikut && x.ikutJp ? rupiah(x.iuran.jpP) : ''}</td><td className="r num">{x.ikut && x.ikutJp ? rupiah(x.iuran.jpK) : ''}</td></>}</>
                 : <><td className="r num">{x.ikut ? rupiah(x.iuran.kesP) : ''}</td><td className="r num">{x.ikut ? rupiah(x.iuran.kesK) : ''}</td></>}
               <td className="r num"><b>{x.ikut ? rupiah(x.total) : ''}</b></td>
-              <td><button className="btn ghost sm auto" onClick={() => bukaSheet(<FormPeserta jenis={jenis} x={x} selesai={muat} />)}><Ikon n="pencil" />Atur</button></td>
+              <td><button className="btn ghost sm auto" onClick={() => bukaSheet(x.lain ? <FormPesertaLain jenis={jenis} x={x} selesai={muat} /> : <FormPeserta jenis={jenis} x={x} selesai={muat} />)}><Ikon n="pencil" />Atur</button></td>
             </tr>))}
           {!tampil.length && <tr><td colSpan={12} className="muted" style={{ textAlign: 'center' }}>Tidak ada data.</td></tr>}
         </tbody></table></div>
@@ -94,6 +100,33 @@ function FormPeserta({ jenis, x, selesai }: { jenis: 'tk' | 'kes'; x: Data; sele
       <div><label>Tanggal lahir</label><input type="date" value={v.lahir} onChange={(e) => setV({ ...v, lahir: e.target.value })} /></div></div>
     <div className="tiny muted" style={{ marginTop: 6 }}>NIK KTP & tanggal lahir sama dengan data di Edit Karyawan (Biodata).</div>
     <button className="btn" disabled={kirim} onClick={simpan}><Ikon n="check" />Simpan</button>
+    <button className="btn ghost" onClick={tutupSheet}>Batal</button>
+  </>);
+}
+
+/* peserta BPJS yang bukan karyawan HRIS: tanpa akun & tidak masuk payroll, tetapi ikut dihitung di daftar, total, dan Excel rincian */
+function FormPesertaLain({ jenis, x, selesai }: { jenis: 'tk' | 'kes'; x?: Data; selesai: () => void }) {
+  const { tutupSheet, toast, galat, yakin } = useAplikasi();
+  const [v, setV] = useState({ nama: x?.nama ?? '', kartu: x?.kartu ?? '', ktp: x?.ktp ?? '', lahir: x?.lahir ?? '', upah: x ? String(x.upah) : '', ikutJp: !!x?.ikutJp, keterangan: x?.keterangan ?? '' });
+  const [kirim, setKirim] = useState(false);
+  const simpan = () => { setKirim(true); api<{ pesan: string }>('bp_lain_simpan', { jenis, id: x?.lainId ?? 0, ...v }).then((r) => { tutupSheet(); toast(r.pesan); selesai(); }).catch((e) => { galat(e); setKirim(false); }); };
+  const hapus = async () => {
+    if (!x || !(await yakin(`Hapus ${x.nama} dari peserta ${NAMA[jenis]}?`, 'Hanya data BPJS ini yang dihapus.', { ya: 'Hapus' }))) return;
+    api<{ pesan: string }>('bp_lain_hapus', { id: x.lainId }).then((r) => { tutupSheet(); toast(r.pesan); selesai(); }).catch(galat);
+  };
+  return (<>
+    <div className="dn-bar"><b>{x ? 'Ubah' : 'Tambah'} peserta bukan karyawan · {NAMA[jenis]}</b><button type="button" className="btn ghost sm auto" onClick={tutupSheet}><Ikon n="x" />Tutup</button></div>
+    <div className="note tiny">Untuk peserta BPJS yang <b>tidak punya akun karyawan</b> di HRIS. Ikut dihitung di jumlah peserta, total iuran, dan Excel rincian, tetapi tidak masuk payroll / slip gaji.</div>
+    <label>Nama lengkap</label><input value={v.nama} onChange={(e) => setV({ ...v, nama: e.target.value })} placeholder="sesuai kartu BPJS" />
+    <label>{jenis === 'tk' ? 'Nomor KPJ' : 'Nomor kartu BPJS Kesehatan'}</label><input inputMode="numeric" value={v.kartu} onChange={(e) => setV({ ...v, kartu: e.target.value })} />
+    <label>Upah BPJS (Rp)</label>
+    <input inputMode="numeric" value={v.upah ? Number(v.upah.replace(/\D/g, '') || 0).toLocaleString('id-ID') : ''} onChange={(e) => setV({ ...v, upah: e.target.value.replace(/\D/g, '') })} placeholder="mis. 2.500.000" />
+    <div className="row"><div><label>NIK KTP</label><input inputMode="numeric" maxLength={16} value={v.ktp} onChange={(e) => setV({ ...v, ktp: e.target.value.replace(/\D/g, '') })} /></div>
+      <div><label>Tanggal lahir</label><input type="date" value={v.lahir} onChange={(e) => setV({ ...v, lahir: e.target.value })} /></div></div>
+    {jenis === 'tk' && <label className="bp-cek" style={{ marginTop: 10 }}><input type="checkbox" checked={v.ikutJp} onChange={(e) => setV({ ...v, ikutJp: e.target.checked })} /><span>Ikut Jaminan Pensiun (JP)</span></label>}
+    <label>Keterangan <span className="tiny muted">(opsional)</span></label><input maxLength={200} value={v.keterangan} onChange={(e) => setV({ ...v, keterangan: e.target.value })} placeholder="mis. didaftarkan yayasan, bukan karyawan" />
+    <button className="btn" disabled={kirim} onClick={simpan}><Ikon n="check" />{x ? 'Simpan' : 'Daftarkan'}</button>
+    {x && <button className="btn ghost" style={{ color: 'var(--danger)' }} onClick={hapus}><Ikon n="trash-2" />Hapus peserta ini</button>}
     <button className="btn ghost" onClick={tutupSheet}>Batal</button>
   </>);
 }
@@ -185,14 +218,16 @@ function ImportBpjs({ jenis, selesai }: { jenis: 'tk' | 'kes'; selesai: () => vo
         {hasil.jpDimatikan > 0 && <span className="badge b-gray">JP {beres ? 'dimatikan' : 'akan dimatikan'} untuk {hasil.jpDimatikan}</span>}</div>
       <div className="tblwrap" style={{ marginTop: 8, maxHeight: 440 }}><table><thead><tr><th>Baris</th><th>Nama di file</th><th>Karyawan HRIS</th><th>Perubahan</th></tr></thead><tbody>
         {H.map((h) => {
-          const bisaPilih = !beres && (h.perluKonfirmasi || (h.aksi === 'gagal' && !h.userId) || h.cara === 'dipilih HC' || h.aksi === 'lewati');
+          const bisaPilih = !beres && (h.perluKonfirmasi || (h.aksi === 'gagal' && !h.userId) || h.cara === 'dipilih HC' || h.aksi === 'lewati' || h.lainPilih);
           return (<tr key={h.baris} style={{ background: h.perluKonfirmasi ? 'var(--warning-soft, rgba(245,158,11,.08))' : undefined }}>
             <td>{h.baris}</td><td>{h.namaFile}</td>
             <td>{bisaPilih ? <select value={pasangan[h.baris] ?? 0} onChange={(e) => pilih(h.baris, +e.target.value)} style={{ minWidth: 220, margin: 0 }}>
-              <option value={0}>— lewati / bukan karyawan HRIS —</option>
+              <option value={0}>— lewati —</option>
+              <option value={-1}>＋ Daftarkan sebagai peserta bukan karyawan</option>
               {(h.kandidat ?? []).map((k: Data) => <option key={k.id} value={k.id}>{k.nama} ({k.skor}% mirip)</option>)}
               <optgroup label="Semua karyawan aktif">{(hasil.pilihan ?? []).map((k: Data) => <option key={'s' + k.id} value={k.id}>{k.nama} · {k.nik}</option>)}</optgroup></select>
-              : h.userId ? <><b>{h.nama}</b><div className="tiny muted">{h.nik} · cocok lewat {h.cara}</div></> : <span className="muted">—</span>}</td>
+              : h.userId ? <><b>{h.nama}</b><div className="tiny muted">{h.nik} · cocok lewat {h.cara}</div></>
+                : h.lain ? <><b>{h.nama}</b><div className="tiny muted"><span className="badge b-purple">Bukan karyawan</span> {h.cara}</div></> : <span className="muted">—</span>}</td>
             <td className="tiny">{h.aksi === 'gagal' || h.aksi === 'lewati' ? <span className={h.aksi === 'gagal' ? 'red-teks' : 'muted'}>{h.pesan}</span>
               : h.aksi === 'sama' ? <span className="muted">Sudah sesuai</span> : (h.perubahan as string[]).map((p, j) => <div key={j}>{p}</div>)}
               {(h.catatan ?? []).map((c: string, j: number) => <div key={'c' + j} style={{ color: 'var(--warning)' }}>⚠ {c}</div>)}</td></tr>);

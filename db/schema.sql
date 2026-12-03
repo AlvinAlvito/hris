@@ -457,6 +457,24 @@ CREATE TABLE IF NOT EXISTS gaji_karyawan (
   CONSTRAINT fk_gk_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Peserta BPJS yang bukan karyawan HRIS (tidak punya akun, tidak masuk payroll), mis. didaftarkan yayasan atas arahan HRD.
+-- Ikut dihitung di menu BPJS (jumlah peserta, total iuran, Excel rincian). Satu baris per program (tk / kes).
+CREATE TABLE IF NOT EXISTS bpjs_peserta_lain (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  jenis       ENUM('tk','kes') NOT NULL,
+  nama        VARCHAR(150) NOT NULL,
+  kartu       VARCHAR(30)  NOT NULL DEFAULT '',     -- KPJ (TK) / nomor kartu (Kesehatan)
+  no_ktp      VARCHAR(30)  NOT NULL DEFAULT '',
+  tgl_lahir   DATE NULL,
+  upah        BIGINT NOT NULL DEFAULT 0,
+  ikut_jp     TINYINT(1) NOT NULL DEFAULT 0,
+  keterangan  VARCHAR(200) NOT NULL DEFAULT '',
+  diubah_oleh VARCHAR(150) NOT NULL DEFAULT '',
+  created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX (jenis)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS gaji_komponen (
   user_id     INT NOT NULL,
   komponen_id INT NOT NULL,

@@ -9,7 +9,7 @@ import { setg } from '@/lib/pengaturan';
 import { hitungBPJS, type SetelanBpjs } from '@/lib/pph21';
 import { POLA_TGL } from '@/lib/waktu';
 import type { KumpulanAksi } from '../daftar';
-import { miripNama, tokenNama as token } from '@/lib/cocokNama';
+import { miripNama, namaRapi, tokenNama as token } from '@/lib/cocokNama';
 
 const PERAN = ['admin', 'finance', 'direktur'];
 type Jenis = 'tk' | 'kes';
@@ -38,23 +38,73 @@ async function upahTetap(): Promise<Record<number, number>> {
   return o;
 }
 const ya = (v: unknown) => v === null || v === undefined || Number(v) === 1;   // belum punya data gaji = bawaan ikut
+/* iuran satu peserta (rumus sama dengan slip gaji) */
+function iuranPeserta(jenis: Jenis, upah: number, ikut: boolean, ikutJp: boolean, prm: SetelanBpjs) {
+  const b = hitungBPJS(upah, upah, prm, jenis === 'kes' && ikut, jenis === 'tk' && ikut, ikutJp && ikut);
+  const iuran = jenis === 'tk' ? { jkk: b.jkk, jkm: b.jkm, jhtP: b.jhtP, jhtK: b.jhtK, jpP: b.jpP, jpK: b.jpK } : { kesP: b.kesP, kesK: b.kesK };
+  const perusahaan = jenis === 'tk' ? b.jkk + b.jkm + b.jhtP + b.jpP : b.kesP, karyawan = jenis === 'tk' ? b.jhtK + b.jpK : b.kesK;
+  return { iuran, perusahaan, karyawan, total: perusahaan + karyawan };
+}
+const tglTeks = (v: unknown) => (v ? String(v instanceof Date ? v.toISOString() : v).slice(0, 10) : '');
 
 export const aksiBpjs: KumpulanAksi = {
-  /* daftar peserta + iuran bulan ini (rumus sama dengan slip gaji) */
+  /* daftar peserta + iuran bulan ini (rumus sama dengan slip gaji); peserta non-karyawan ikut di akhir daftar */
   async bp_daftar(m) {
     await need(PERAN);
     const jenis = jenisSah(m), K = KOLOM[jenis], prm = await setelanBpjs(), tetap = await upahTetap();
-    const baris = (await q(SQL_ORANG)).map((u) => {
+    const baris: Baris[] = (await q(SQL_ORANG)).map((u) => {
       const upahGaji = Number(u.gaji_pokok ?? 0) + (tetap[u.id] ?? 0);
       const khusus = u[K.upah] !== null && u[K.upah] !== undefined ? Number(u[K.upah]) : u.dasar_bpjs !== null && Number(u.dasar_bpjs) > 0 ? Number(u.dasar_bpjs) : null;
       const upah = khusus ?? upahGaji, ikut = ya(u[K.ikut]), ikutJp = jenis === 'tk' && ya(u.ikut_jp);
-      const b = hitungBPJS(upah, upah, prm, jenis === 'kes' && ikut, jenis === 'tk' && ikut, ikutJp && ikut);
-      const iuran = jenis === 'tk' ? { jkk: b.jkk, jkm: b.jkm, jhtP: b.jhtP, jhtK: b.jhtK, jpP: b.jpP, jpK: b.jpK } : { kesP: b.kesP, kesK: b.kesK };
-      const perusahaan = jenis === 'tk' ? b.jkk + b.jkm + b.jhtP + b.jpP : b.kesP, karyawan = jenis === 'tk' ? b.jhtK + b.jpK : b.kesK;
       return { id: u.id, nik: u.nik, nama: u.nama, jabatan: u.jabatan ?? '', dept: u.dept ?? '', ktp: u.no_ktp ?? '', lahir: u.tgl_lahir ?? '', kartu: u[K.no] ?? '',
-        ikut, ikutJp, upah, upahKhusus: khusus !== null, upahGaji, adaGaji: Number(u.gaji_pokok ?? 0) > 0, iuran, perusahaan, karyawan, total: perusahaan + karyawan };
+        ikut, ikutJp, upah, upahKhusus: khusus !== null, upahGaji, adaGaji: Number(u.gaji_pokok ?? 0) > 0, ...iuranPeserta(jenis, upah, ikut, ikutJp, prm) };
     });
+    for (const x of await q('SELECT * FROM bpjs_peserta_lain WHERE jenis=? ORDER BY nama', [jenis])) {
+      const upah = Number(x.upah), ikutJp = jenis === 'tk' && Number(x.ikut_jp) === 1;
+      baris.push({ id: 'L' + x.id, lainId: x.id, lain: true, nik: '', nama: x.nama, jabatan: x.keterangan || 'Bukan karyawan', dept: '', keterangan: x.keterangan,
+        ktp: x.no_ktp, lahir: tglTeks(x.tgl_lahir), kartu: x.kartu, ikut: true, ikutJp, upah, upahKhusus: true, upahGaji: upah, adaGaji: false, ...iuranPeserta(jenis, upah, true, ikutJp, prm) });
+    }
     return { jenis, setelan: prm, npp: await setg('bpjs_npp', ''), kodeBu: await setg('bpjs_kes_kode', ''), perusahaan: await setg('perusahaan', 'Yayasan Pendidikan POSI'), baris };
+  },
+
+  /* tambah / ubah peserta BPJS yang bukan karyawan HRIS (tanpa akun, tidak masuk payroll) */
+  async bp_lain_simpan(m) {
+    const u = await need(PERAN);
+    const jenis = jenisSah(m), K = KOLOM[jenis], id = i(m, 'id');
+    const lama = id ? await q1('SELECT * FROM bpjs_peserta_lain WHERE id=? AND jenis=?', [id, jenis]) : null;
+    if (id && !lama) gagal('Peserta tidak ditemukan');
+    const nama = s(m, 'nama').replace(/\s+/g, ' ').slice(0, 150), keterangan = s(m, 'keterangan').slice(0, 200);
+    const kartu = s(m, 'kartu').replace(/[^\d.-]/g, '').slice(0, 30), ktp = s(m, 'ktp').replace(/\D/g, '').slice(0, 30), lahir = s(m, 'lahir');
+    const upah = parseInt(String(m.upah ?? '').replace(/\D/g, ''), 10), ikutJp = jenis === 'tk' && (m.ikutJp === true || m.ikutJp === 1) ? 1 : 0;
+    if (nama.length < 3) gagal('Tulis nama peserta');
+    if (!Number.isFinite(upah) || upah <= 0 || upah > 1000000000) gagal('Isi upah BPJS');
+    if (ktp && ktp.length !== 16) gagal('NIK KTP harus 16 digit');
+    if (lahir && !POLA_TGL.test(lahir)) gagal('Tanggal lahir tidak sah');
+    // nomor kartu / KTP yang sudah milik karyawan HRIS diatur lewat baris karyawannya
+    const angkaSaja = (t: string) => t.replace(/\D/g, '');
+    if (kartu) {
+      const kar = (await q(`SELECT nama, ${K.no} no FROM users WHERE ${K.no}<>''`)).find((x) => angkaSaja(String(x.no)) === angkaSaja(kartu));
+      if (kar) gagal(`Nomor kartu ini milik karyawan ${kar.nama}. Atur lewat baris karyawannya.`);
+      const ganda = (await q('SELECT id, nama, kartu FROM bpjs_peserta_lain WHERE jenis=? AND id<>?', [jenis, id || 0])).find((x) => angkaSaja(String(x.kartu)) === angkaSaja(kartu));
+      if (ganda) gagal(`Nomor kartu ini sudah dipakai peserta ${ganda.nama}`);
+    }
+    if (ktp) {
+      const kar = await q1('SELECT nama FROM users WHERE no_ktp=?', [ktp]);
+      if (kar) gagal(`NIK KTP ini milik karyawan ${kar.nama}. Atur lewat baris karyawannya.`);
+    }
+    const data = { nama, kartu, no_ktp: ktp, tgl_lahir: lahir || null, upah, ikut_jp: ikutJp, keterangan, diubah_oleh: u.nama.slice(0, 150) };
+    if (lama) await exec(`UPDATE bpjs_peserta_lain SET ${Object.keys(data).map((k) => k + '=?').join(', ')} WHERE id=?`, [...Object.values(data), id]);
+    else await exec(`INSERT INTO bpjs_peserta_lain (jenis, ${Object.keys(data).join(', ')}) VALUES (?, ${Object.keys(data).map(() => '?').join(', ')})`, [jenis, ...Object.values(data)]);
+    await logAksi(u.id, 'ubah_bpjs', `${K.nama} non-karyawan ${lama ? 'diubah' : 'ditambah'}: ${nama}, upah ${rupiah(upah)}${kartu ? ', kartu ' + kartu : ''}`);
+    return { pesan: `${nama} ${lama ? 'diperbarui' : 'didaftarkan'} sebagai peserta ${K.nama} (bukan karyawan)` };
+  },
+  async bp_lain_hapus(m) {
+    const u = await need(PERAN);
+    const p = await q1('SELECT * FROM bpjs_peserta_lain WHERE id=?', [i(m, 'id')]);
+    if (!p) gagal('Peserta tidak ditemukan');
+    await exec('DELETE FROM bpjs_peserta_lain WHERE id=?', [p.id]);
+    await logAksi(u.id, 'ubah_bpjs', `${KOLOM[p.jenis as Jenis].nama} non-karyawan dihapus: ${p.nama} (kartu ${p.kartu || '-'}, upah ${rupiah(Number(p.upah))})`);
+    return { pesan: `${p.nama} dihapus dari peserta ${KOLOM[p.jenis as Jenis].nama}` };
   },
 
   /* atur satu karyawan */
@@ -91,7 +141,11 @@ export const aksiBpjs: KumpulanAksi = {
     const orang = await q(SQL_ORANG);
     const semua = await q('SELECT id, nik, nama, aktif, no_ktp, bpjs_tk_no, bpjs_kes_no FROM users');
     const hasil: Baris[] = [], terpakai = new Map<number, number>(), rencana: { uid: number; nama: string; set: Baris; gaji: Baris; ubah: string[] }[] = [];
+    // peserta bukan karyawan: dikenali lewat kartu / KTP / nama, atau baris yang dipilih HC "daftarkan sebagai non-karyawan" (pasangan = -1)
+    const lainSemua = await q('SELECT * FROM bpjs_peserta_lain WHERE jenis=?', [jenis]);
+    const rencanaLain: { id: number | null; nama: string; set: Baris; ubah: string[] }[] = [], lainTerpakai = new Set<number>();
     const angka = (v: unknown) => { const t = String(v ?? '').replace(/,\d{1,2}$/, '').replace(/\D/g, ''); return t ? parseInt(t, 10) : null; };
+    const digit = (t: unknown) => String(t ?? '').replace(/\D/g, '');
     for (const b of baris) {
       const no = Number(b._baris) || 0, nama = String(b.nama ?? '').trim();
       const nikMentah = String(b.ktp ?? '').trim(), nikHris = /[a-z]/i.test(nikMentah) ? nikMentah : '';
@@ -100,6 +154,29 @@ export const aksiBpjs: KumpulanAksi = {
       let kar = ktp ? semua.find((x) => x.no_ktp && x.no_ktp === ktp) : nikHris ? semua.find((x) => String(x.nik).toLowerCase() === nikHris.toLowerCase()) : undefined, cara = nikHris ? 'NIK karyawan' : 'KTP';
       if (!kar && kartu) { kar = semua.find((x) => x[K.no] && String(x[K.no]).replace(/[^\d]/g, '') === kartu.replace(/[^\d]/g, '')); cara = 'nomor kartu'; }
       if (!kar && nama) { const c = semua.filter((x) => token(x.nama).join(' ') === token(nama).join(' ')); const a = c.filter((x) => Number(x.aktif) === 1); kar = a.length === 1 ? a[0] : c.length === 1 ? c[0] : undefined; cara = 'nama sama'; }
+      if (!kar) {
+        const ada = lainSemua.find((x) => !lainTerpakai.has(x.id) && ((kartu && x.kartu && digit(x.kartu) === digit(kartu)) || (ktp && x.no_ktp === ktp) || (nama && token(x.nama).join(' ') === token(nama).join(' '))));
+        if (ada || Number(pasangan[String(no)]) === -1) {
+          const upah = angka(b.upah), lahir = String(b.lahir ?? '').slice(0, 10), catatan: string[] = [], set: Baris = {}, ubah: string[] = [];
+          if (!ada && !(upah && upah > 0)) { hasil.push({ baris: no, namaFile: nama, aksi: 'gagal', lainPilih: true, pesan: 'Upah kosong, tidak bisa didaftarkan' }); continue; }
+          if (ktp && ktp.length !== 16) catatan.push(`NIK KTP di file ${ktp.length} digit (${ktp}) — tidak disimpan, periksa file`);
+          const ktpSah = ktp.length === 16 ? ktp : '', lahirSah = POLA_TGL.test(lahir) ? lahir : '';
+          if (!ada) {
+            Object.assign(set, { nama: namaRapi(nama).slice(0, 150), kartu, no_ktp: ktpSah, tgl_lahir: lahirSah || null, upah });
+            ubah.push('Didaftarkan sebagai peserta bukan karyawan', `Upah BPJS ${rupiah(upah!)}`);
+          } else {
+            lainTerpakai.add(ada.id);
+            if (kartu && digit(kartu) !== digit(ada.kartu)) { set.kartu = kartu; ubah.push(`No. kartu ${ada.kartu || '—'} → ${kartu}`); }
+            if (ktpSah && ktpSah !== ada.no_ktp) { set.no_ktp = ktpSah; ubah.push(`NIK KTP ${ada.no_ktp || '—'} → ${ktpSah}`); }
+            if (lahirSah && lahirSah !== tglTeks(ada.tgl_lahir)) { set.tgl_lahir = lahirSah; ubah.push(`Tgl lahir ${tglTeks(ada.tgl_lahir) || '—'} → ${lahirSah}`); }
+            if (upah && upah !== Number(ada.upah)) { set.upah = upah; ubah.push(`Upah BPJS ${rupiah(Number(ada.upah))} → ${rupiah(upah)}`); }
+          }
+          hasil.push({ baris: no, namaFile: nama, lain: true, lainPilih: !ada, nama: ada?.nama ?? namaRapi(nama), cara: ada ? 'peserta bukan karyawan' : 'didaftarkan bukan karyawan',
+            aksi: ubah.length ? 'ubah' : 'sama', perubahan: ubah, catatan });
+          if (ubah.length) rencanaLain.push({ id: ada?.id ?? null, nama: ada?.nama ?? namaRapi(nama), set, ubah });
+          continue;
+        }
+      }
       const kandidat = kar ? [] : orang.map((x) => ({ id: x.id as number, nama: x.nama as string, nik: x.nik as string, skor: miripNama(nama, x.nama) }))
         .filter((x) => x.skor >= 0.6).sort((a, z) => z.skor - a.skor).slice(0, 3).map((x) => ({ ...x, skor: Math.round(x.skor * 100) }));
       let perluKonfirmasi = false;
@@ -141,11 +218,17 @@ export const aksiBpjs: KumpulanAksi = {
         }
         for (const x of tidakAda) await exec(`INSERT INTO gaji_karyawan (user_id,gaji_pokok,${K.ikut},diubah_oleh) VALUES (?,0,0,?) ON DUPLICATE KEY UPDATE ${K.ikut}=0, diubah_oleh=VALUES(diubah_oleh)`, [x.id, u.nama + ' (impor BPJS)']);
         for (const x of jpAktif) await exec(`INSERT INTO gaji_karyawan (user_id,gaji_pokok,ikut_jp,diubah_oleh) VALUES (?,0,0,?) ON DUPLICATE KEY UPDATE ikut_jp=0, diubah_oleh=VALUES(diubah_oleh)`, [x.id, u.nama + ' (impor BPJS)']);
+        for (const r of rencanaLain) {
+          const data = { ...r.set, diubah_oleh: (u.nama + ' (impor BPJS)').slice(0, 150) }, k = Object.keys(data);
+          if (r.id) await exec(`UPDATE bpjs_peserta_lain SET ${k.map((x) => x + '=?').join(', ')} WHERE id=?`, [...Object.values(data), r.id]);
+          else await exec(`INSERT INTO bpjs_peserta_lain (jenis, ${k.join(', ')}) VALUES (?, ${k.map(() => '?').join(', ')})`, [jenis, ...Object.values(data)]);
+        }
       });
-      await logAksi(u.id, 'impor_bpjs', `${K.nama}: ${rencana.length} karyawan diperbarui${tidakAda.length ? `, ${tidakAda.length} diset tidak ikut` : ''}${jpAktif.length ? `, JP dimatikan untuk ${jpAktif.length}` : ''}`);
+      await logAksi(u.id, 'impor_bpjs', `${K.nama}: ${rencana.length} karyawan diperbarui${rencanaLain.length ? `, ${rencanaLain.length} peserta bukan karyawan` : ''}${tidakAda.length ? `, ${tidakAda.length} diset tidak ikut` : ''}${jpAktif.length ? `, JP dimatikan untuk ${jpAktif.length}` : ''}`);
       for (const r of rencana) await logAksi(u.id, 'ubah_bpjs', `${K.nama} ${r.nama} (impor): ${r.ubah.join('; ')}`.slice(0, 1000));
+      for (const r of rencanaLain) await logAksi(u.id, 'ubah_bpjs', `${K.nama} non-karyawan ${r.nama} (impor): ${r.ubah.join('; ')}`.slice(0, 1000));
     }
-    return { hasil, jumlahUbah: rencana.length, tidakAda: tidakAda.map((x) => x.nama), jpDimatikan: jpAktif.length, disimpan: simpan,
+    return { hasil, jumlahUbah: rencana.length + rencanaLain.length, tidakAda: tidakAda.map((x) => x.nama), jpDimatikan: jpAktif.length, disimpan: simpan,
       pilihan: orang.map((x) => ({ id: x.id, nama: x.nama, nik: x.nik })) };
   },
 };
