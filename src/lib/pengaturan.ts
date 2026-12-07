@@ -1,5 +1,6 @@
 import { exec, q } from './db';
 import { hapusSementara, simpanSementara } from './konteks';
+import type { TarifLembur } from './lembur';
 
 /* Pengaturan disimpan di tabel settings (kunci–nilai). */
 export async function settings(): Promise<Record<string, string>> {
@@ -56,6 +57,7 @@ export interface SettingsPublik {
   toleransi: number; jatahDefault: number; minJarakDefault: number; wajibFoto: boolean; geofenceOn: boolean;
   titikAwalOlehAdmin: boolean; officeLat: number | null; officeLng: number | null; radius: number;
   jadwalKerja: JadwalKerja; potongMangkir: boolean; tanggalMulaiHris: string; periodeTutup: number; lemburMaksJam: number;
+  lemburTarif: TarifLembur;
 }
 
 export async function settingsPublik(): Promise<SettingsPublik> {
@@ -92,5 +94,8 @@ export async function settingsPublik(): Promise<SettingsPublik> {
     tanggalMulaiHris: s.tanggal_mulai_hris ?? '',
     periodeTutup: n('periode_tutup', 26) >= 1 && n('periode_tutup', 26) <= 28 ? n('periode_tutup', 26) : 26,
     lemburMaksJam: n('lembur_maks_jam', 8),
+    // tarif lembur untuk perkiraan di formulir (rumus di lib/lembur.ts)
+    lemburTarif: { lembur_jam_pertama: n('lembur_jam_pertama', 15000), lembur_jam_berikut: n('lembur_jam_berikut', 10000), lembur_minggu: n('lembur_minggu', 20000),
+      lembur_event_onsite: n('lembur_event_onsite', 30000), lembur_event_rumah: n('lembur_event_rumah', 20000), lembur_maks_jam: n('lembur_maks_jam', 8) },
   };
 }

@@ -203,6 +203,7 @@ CREATE TABLE IF NOT EXISTS pengajuan (
   jam_selesai   TIME NULL,
   menit         INT NOT NULL DEFAULT 0,  -- durasi lembur yang diajukan
   jenis_lembur  ENUM('biasa','event_onsite','event_rumah') NOT NULL DEFAULT 'biasa',  -- tarif lembur (event online hari Minggu: on site / di rumah)
+  lokasi_lembur ENUM('','kantor','rumah') NOT NULL DEFAULT '',  -- lokasi lembur (sejak 27 Nov 2026); event: mengikuti jenis_lembur
   alasan        VARCHAR(1000) NOT NULL DEFAULT '',
   bukti_link    VARCHAR(1000) NOT NULL DEFAULT '',
   dibuat_oleh   VARCHAR(150) NOT NULL DEFAULT '',  -- diisi bila dibuat HC / Super Admin atas nama karyawan
@@ -451,6 +452,7 @@ CREATE TABLE IF NOT EXISTS gaji_karyawan (
   upah_bpjs_tk  BIGINT NULL,                        -- upah BPJS Ketenagakerjaan (menu BPJS); kosong = gaji pokok + tunjangan tetap
   upah_bpjs_kes BIGINT NULL,                        -- upah BPJS Kesehatan (menu BPJS); kosong = gaji pokok + tunjangan tetap
   dapat_lembur  TINYINT(1) NOT NULL DEFAULT 1,
+  lembur_tanpa_batas TINYINT(1) NOT NULL DEFAULT 0,  -- driver: lembur tanpa batas maksimal jam, hanya lembur biasa (arahan HRD Des 2026)
   kena_pph21    TINYINT(1) NOT NULL DEFAULT 1,
   diubah_oleh   VARCHAR(150) NOT NULL DEFAULT '',
   updated_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

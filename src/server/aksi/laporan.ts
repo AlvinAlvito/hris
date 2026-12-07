@@ -9,6 +9,15 @@ import type { KumpulanAksi } from '../daftar';
 import { hasilHalaman, paramHalaman, polaCari } from '@/lib/paginasi';
 import { aturanPotongan, dendaTelat, kodeHarian, menitTelat } from '@/lib/rekapGaji';
 import { periodeAkhir, periodeAwal, tanggalTutup } from '@/lib/periode';
+import { hitungUpahLembur, LABEL_GOLONGAN, lokasiLembur, TARIF_LEMBUR_BAWAAN, type TarifLembur } from '@/lib/lembur';
+
+/* tarif lembur dari Aturan & Kebijakan + karyawan "lembur tanpa batas jam" (driver) */
+async function tarifLembur(): Promise<TarifLembur> {
+  const t = { ...TARIF_LEMBUR_BAWAAN };
+  for (const k of Object.keys(t) as (keyof TarifLembur)[]) { const x = await setg(k, ''); if (x !== '' && Number.isFinite(Number(x))) t[k] = Number(x); }
+  return t;
+}
+const tanpaBatasLembur = async () => new Set((await q('SELECT user_id FROM gaji_karyawan WHERE lembur_tanpa_batas=1')).map((r) => Number(r.user_id)));
 
 /* periode rekap finance = periode gaji: (tanggal tutup + 1) bulan lalu – tanggal tutup bulan ini (bawaan 27–26, diatur di Aturan & Kebijakan) */
 async function periodeFinance(periode: string) {
@@ -119,20 +128,31 @@ export const aksiLaporan: KumpulanAksi = {
     const ids = baris.map((x) => Number(x.user_id)).join(',') || '0';
     const detail: Record<number, Baris[]> = {};
     // hitungan upah lembur berbeda antara hari biasa, Sabtu, Minggu, dan libur nasional
-    const per: Record<number, Record<string, number>> = {};
-    for (const r of await q(`SELECT p.user_id, p.tanggal, p.jam_mulai, p.jam_selesai, p.menit, p.alasan, p.status, p.approver FROM pengajuan p
+    const per: Record<number, Record<string, number>> = {}, nilaiSetuju: Record<number, number> = {};
+    const tarif = await tarifLembur(), tanpaBatas = await tanpaBatasLembur();
+    let totalNilai = 0;
+    for (const r of await q(`SELECT p.user_id, p.tanggal, p.jam_mulai, p.jam_selesai, p.menit, p.jenis_lembur, p.lokasi_lembur, p.alasan, p.status, p.approver FROM pengajuan p
       WHERE p.jenis='lembur' AND p.status<>'Dibatalkan' AND p.tanggal BETWEEN ? AND ? AND p.user_id IN (${ids}) ORDER BY p.tanggal DESC, p.id DESC`, [dari, sampai])) {
       const libur = await liburResmi(r.tanggal), h = hariIso(r.tanggal);
       const jenisHari = libur ? 'libur' : h === 7 ? 'minggu' : h === 6 ? 'sabtu' : 'biasa';
+      // nilai lembur dengan rumus HRD (lib/lembur.ts); untuk yang belum disetujui = perkiraan
+      const u = hitungUpahLembur(Number(r.menit), String(r.tanggal), r.jenis_lembur || 'biasa', tarif, tanpaBatas.has(Number(r.user_id)));
       (detail[r.user_id] ??= []).push({ tanggal: r.tanggal, jenisHari, namaLibur: libur?.nama ?? '', jamMulai: String(r.jam_mulai ?? '').slice(0, 5), jamSelesai: String(r.jam_selesai ?? '').slice(0, 5),
-        menit: Number(r.menit), alasan: r.alasan, status: r.status, approver: r.approver });
-      if (r.status === 'Disetujui') { const o = (per[r.user_id] ??= {}); o[jenisHari] = (o[jenisHari] ?? 0) + Number(r.menit); }
+        menit: Number(r.menit), alasan: r.alasan, status: r.status, approver: r.approver, golongan: u.golongan, tarif: LABEL_GOLONGAN[u.golongan],
+        lokasi: lokasiLembur(r.jenis_lembur || 'biasa', r.lokasi_lembur), jamDibayar: u.jam, dibatasi: u.dibatasi, nilai: u.nominal });
+      if (r.status === 'Disetujui') {
+        const o = (per[r.user_id] ??= {}); o[jenisHari] = (o[jenisHari] ?? 0) + Number(r.menit);
+        nilaiSetuju[r.user_id] = (nilaiSetuju[r.user_id] ?? 0) + u.nominal;
+      }
     }
+    if (!m.all) for (const r of await q(`SELECT p.user_id, p.tanggal, p.menit, p.jenis_lembur FROM pengajuan p JOIN users x ON x.id=p.user_id
+      WHERE p.jenis='lembur' AND p.status='Disetujui' AND p.tanggal BETWEEN ? AND ?${cariSql}${sqlCakupan(tim, 'p.user_id')}`, args))
+      totalNilai += hitungUpahLembur(Number(r.menit), String(r.tanggal), r.jenis_lembur || 'biasa', tarif, tanpaBatas.has(Number(r.user_id))).nominal;
     const items = baris.map((x) => ({ userId: x.user_id, nik: x.nik, nama: x.nama, divisi: x.dept, jabatan: x.jabatan, menitDisetujui: Number(x.menit_setuju), jumlahDisetujui: Number(x.n_setuju),
-      menitPerHari: { biasa: 0, sabtu: 0, minggu: 0, libur: 0, ...per[x.user_id] },
+      menitPerHari: { biasa: 0, sabtu: 0, minggu: 0, libur: 0, ...per[x.user_id] }, nilaiDisetujui: nilaiSetuju[x.user_id] ?? 0,
       menitMenunggu: Number(x.menit_tunggu), jumlahMenunggu: Number(x.n_tunggu), jumlahDitolak: Number(x.n_tolak), rincian: detail[x.user_id] ?? [] }));
     if (m.all) return items;
-    return { ...hasilHalaman(items, Number(tot?.orang ?? 0), pg.page), ringkas: { orang: Number(tot?.orang ?? 0), menitDisetujui: Number(tot?.menit_setuju ?? 0), menitMenunggu: Number(tot?.menit_tunggu ?? 0), jumlahMenunggu: Number(tot?.n_tunggu ?? 0) } };
+    return { ...hasilHalaman(items, Number(tot?.orang ?? 0), pg.page), ringkas: { orang: Number(tot?.orang ?? 0), menitDisetujui: Number(tot?.menit_setuju ?? 0), menitMenunggu: Number(tot?.menit_tunggu ?? 0), jumlahMenunggu: Number(tot?.n_tunggu ?? 0), nilaiDisetujui: totalNilai } };
   },
 
   /* Dinas luar kota per pegawai, dari pengajuan DLK (satu baris per hari). Hari dinas dipisah hari biasa / Sabtu / Minggu & libur
@@ -198,20 +218,20 @@ export const aksiLaporan: KumpulanAksi = {
     await need(['admin']);
     const periode = s(m, 'periode'), { dari, sampai } = await periodeFinance(periode), dasar = s(m, 'dasar') === 'tanggal' ? 'tanggal' : 'disetujui';
     const kolom = dasar === 'tanggal' ? 'p.tanggal' : 'DATE(p.tgl_putusan)';
-    const rows = await q(`SELECT p.user_id, u.nama, u.dept, u.jabatan, p.tanggal, p.jam_mulai, p.jam_selesai, p.menit, p.jenis_lembur, p.alasan, p.approver, p.tgl_putusan
+    const rows = await q(`SELECT p.user_id, u.nama, u.dept, u.jabatan, p.tanggal, p.jam_mulai, p.jam_selesai, p.menit, p.jenis_lembur, p.lokasi_lembur, p.alasan, p.approver, p.tgl_putusan
       FROM pengajuan p JOIN users u ON u.id=p.user_id WHERE p.jenis='lembur' AND p.status='Disetujui' AND ${kolom} BETWEEN ? AND ?
       ORDER BY u.dept, u.nama, p.tanggal, p.jam_mulai`, [dari, sampai]);
+    const tarif = await tarifLembur(), tanpaBatas = await tanpaBatasLembur();
     const orang = new Map<number, Baris>();
     for (const r of rows) {
       const o = orang.get(r.user_id) ?? { nama: r.nama, divisi: r.dept, jabatan: r.jabatan, lembur: [] as Baris[] };
       const libur = await liburResmi(r.tanggal);
+      // nilai & golongan tarif dihitung di server dengan rumus HRD (lib/lembur.ts) agar sama dengan slip gaji
+      const u = hitungUpahLembur(Number(r.menit), String(r.tanggal), r.jenis_lembur || 'biasa', tarif, tanpaBatas.has(Number(r.user_id)));
       o.lembur.push({ tanggal: r.tanggal, hariIso: hariIso(r.tanggal), libur: libur?.nama ?? '', mulai: String(r.jam_mulai ?? '').slice(0, 5), selesai: String(r.jam_selesai ?? '').slice(0, 5),
-        menit: Number(r.menit), jenisLembur: r.jenis_lembur || 'biasa', alasan: r.alasan, approver: r.approver, disetujui: String(r.tgl_putusan ?? '').slice(0, 10) });
+        menit: Number(r.menit), jenisLembur: r.jenis_lembur || 'biasa', golongan: u.golongan, maksJam: u.maksJam, upah: u.nominal, lokasi: lokasiLembur(r.jenis_lembur || 'biasa', r.lokasi_lembur),
+        alasan: r.alasan, approver: r.approver, disetujui: String(r.tgl_putusan ?? '').slice(0, 10) });
       orang.set(r.user_id, o);
-    }
-    const tarif: Record<string, number> = {};
-    for (const [k, v] of Object.entries({ lembur_jam_pertama: 15000, lembur_jam_berikut: 10000, lembur_event_onsite: 30000, lembur_event_rumah: 20000, lembur_maks_jam: 8 })) {
-      const x = await setg(k, ''); tarif[k] = x === '' || !Number.isFinite(Number(x)) ? v : Number(x);
     }
     return { periode, dari, sampai, dasar, tarif, orang: [...orang.values()] };
   },

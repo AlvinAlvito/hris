@@ -1,6 +1,7 @@
 /* Excel rekap finance (Overtime, DLK, Present) meniru format rekap manual HC.
    Periode 27 bulan lalu – 26 bulan ini. Angka uang memakai rumus Excel agar HC tetap bisa menyesuaikan seperti di sheet manual. */
 import { NAMA_BULAN, NAMA_HARI } from './format';
+import { LABEL_GOLONGAN, LABEL_LOKASI, rumusExcelLembur, TARIF_LEMBUR_BAWAAN, type GolonganLembur, type TarifLembur } from '../lembur';
 
 type Data = Record<string, any>;
 const RP = '_-"Rp"* #,##0_-;\\-"Rp"* #,##0_-;_-"Rp"* "-"_-;_-@_-';
@@ -47,19 +48,14 @@ export async function unduhRekapLembur(d: Data) {
   for (let r = 3; r <= 4; r++) for (let c = 1; c <= 11; c++) gaya(ws.getCell(r, c), { isi: ORANYE, tebal: true, ukuran: 12, bungkus: true });
   ws.getRow(3).height = 30; ws.getRow(4).height = 20;
 
-  // tarif HRD: lembur biasa jam pertama + jam berikutnya; event online per jam (on site / di rumah); jam dibatasi maksimal
-  const T = d.tarif ?? { lembur_jam_pertama: 15000, lembur_jam_berikut: 10000, lembur_event_onsite: 30000, lembur_event_rumah: 20000, lembur_maks_jam: 8 };
-  const TEMPAT: Record<string, string> = { biasa: 'Lembur biasa', event_onsite: 'Event online · on site', event_rumah: 'Event online · di rumah' };
-  const upah = (menit: number, jenis: string) => {
-    const jam = Math.min(menit / 60, T.lembur_maks_jam);
-    return Math.round(jenis === 'event_onsite' ? jam * T.lembur_event_onsite : jenis === 'event_rumah' ? jam * T.lembur_event_rumah
-      : jam <= 1 ? jam * T.lembur_jam_pertama : T.lembur_jam_pertama + (jam - 1) * T.lembur_jam_berikut);
+  // tarif & golongan dari server (lib/lembur.ts, sama dengan slip gaji): Senin–Sabtu, Minggu biasa, event online di kantor / di rumah; driver tanpa batas jam
+  const T: TarifLembur = { ...TARIF_LEMBUR_BAWAAN, ...(d.tarif ?? {}) };
+  const tempat = (l: Data) => {
+    const g = (l.golongan ?? 'biasa') as GolonganLembur;
+    return LABEL_GOLONGAN[g] + (g === 'biasa' || g === 'minggu' ? (l.lokasi ? ' · ' + LABEL_LOKASI[l.lokasi] : '') : '') + (l.maksJam === null ? ' · tanpa batas jam' : '');
   };
-  const rumus = (r: number, jenis: string) => {
-    const j = `MIN(G${r},${T.lembur_maks_jam})`;
-    return jenis === 'event_onsite' ? `${j}*${T.lembur_event_onsite}` : jenis === 'event_rumah' ? `${j}*${T.lembur_event_rumah}`
-      : `IF(${j}<=1,${j}*${T.lembur_jam_pertama},${T.lembur_jam_pertama}+(${j}-1)*${T.lembur_jam_berikut})`;
-  };
+  const upah = (l: Data) => Number(l.upah ?? 0);
+  const rumus = (r: number, l: Data) => rumusExcelLembur(`G${r}`, (l.golongan ?? 'biasa') as GolonganLembur, l.maksJam === undefined ? T.lembur_maks_jam : l.maksJam, T);
   let r = 5;
   for (const o of d.orang) {
     const awal = r;
@@ -71,8 +67,8 @@ export async function unduhRekapLembur(d: Data) {
       row.getCell(5).value = l.mulai ? jamExcel(l.mulai) : null; row.getCell(6).value = l.selesai ? jamExcel(l.selesai) : null;
       // MOD agar lembur yang lewat tengah malam (mis. 21:00–00:00) tidak negatif
       row.getCell(7).value = { formula: `MOD(F${r}-E${r},1)*24`, result: l.menit / 60 };
-      row.getCell(8).value = TEMPAT[l.jenisLembur] ?? 'Lembur biasa';
-      row.getCell(9).value = { formula: rumus(r, l.jenisLembur), result: upah(l.menit, l.jenisLembur) };
+      row.getCell(8).value = tempat(l);
+      row.getCell(9).value = { formula: rumus(r, l), result: upah(l) };
       row.getCell(11).value = l.alasan;
       for (let c = 1; c <= 11; c++) gaya(row.getCell(c), { ukuran: 12, rata: c === 11 ? 'left' : 'center', bungkus: c === 11 });
       row.getCell(4).numFmt = 'dd/mm/yyyy'; row.getCell(5).numFmt = 'hh:mm'; row.getCell(6).numFmt = 'hh:mm';
@@ -81,7 +77,7 @@ export async function unduhRekapLembur(d: Data) {
     }
     if (r - 1 > awal) { ws.mergeCells(awal, 10, r - 1, 10); ws.mergeCells(awal, 1, r - 1, 1); ws.mergeCells(awal, 2, r - 1, 2); }
     const t = ws.getCell(awal, 10);
-    t.value = { formula: `SUM(I${awal}:I${r - 1})`, result: o.lembur.reduce((a: number, l: Data) => a + upah(l.menit, l.jenisLembur), 0) };
+    t.value = { formula: `SUM(I${awal}:I${r - 1})`, result: o.lembur.reduce((a: number, l: Data) => a + upah(l), 0) };
     gaya(t, { ukuran: 12, fmt: RP, tebal: true });
   }
   if (r > 5) {
@@ -92,7 +88,8 @@ export async function unduhRekapLembur(d: Data) {
     r += 2;
   } else { ws.getCell(r, 1).value = 'Tidak ada lembur disetujui pada periode ini.'; r += 2; }
   const rp = (n: number) => 'Rp' + n.toLocaleString('id-ID');
-  ws.getCell(r, 1).value = `Catatan: lembur biasa ${rp(T.lembur_jam_pertama)} jam pertama + ${rp(T.lembur_jam_berikut)} per jam berikutnya; event online ${rp(T.lembur_event_onsite)}/jam on site, ${rp(T.lembur_event_rumah)}/jam di rumah; maksimal ${T.lembur_maks_jam} jam per lembur.`;
+  ws.getCell(r, 1).value = `Catatan (lembur mulai 27 Nov 2026): Senin–Sabtu ${rp(T.lembur_jam_pertama)} jam pertama + ${rp(T.lembur_jam_berikut)} per jam berikutnya; Minggu lembur biasa ${rp(T.lembur_minggu)}/jam; `
+    + `Minggu event online ${rp(T.lembur_event_onsite)}/jam di kantor, ${rp(T.lembur_event_rumah)}/jam di rumah; maksimal ${T.lembur_maks_jam} jam per lembur (driver tanpa batas).`;
   ws.getCell(r + 1, 1).value = 'Tarif sama dengan perhitungan slip gaji di HRIS (diatur di Payroll → Tarif & Kebijakan).';
   ws.getCell(r, 1).font = ws.getCell(r + 1, 1).font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF595959' } };
   ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };

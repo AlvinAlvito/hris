@@ -21,18 +21,18 @@ import { selisihHari, tglWIB } from '@/lib/waktu';
 import { hasilHalaman, paramHalaman } from '@/lib/paginasi';
 import type { KumpulanAksi } from '../daftar';
 import { beriTahu } from '@/lib/notifikasi';
+import { hitungUpahLembur, LABEL_GOLONGAN, TARIF_LEMBUR_BAWAAN, type TarifLembur } from '@/lib/lembur';
 
 const PERAN_PAYROLL = ['admin', 'finance', 'direktur'];
-/* tarif lembur (arahan HRD Des 2026): lembur biasa Rp15.000 jam pertama + Rp10.000 per jam berikutnya;
-   event online hari Minggu Rp30.000/jam di lokasi (on site) atau Rp20.000/jam dari rumah; maksimal 8 jam per lembur */
-const LEMBUR_BAWAAN: Record<string, number> = { lembur_jam_pertama: 15000, lembur_jam_berikut: 10000, lembur_event_onsite: 30000, lembur_event_rumah: 20000, lembur_maks_jam: 8 };
+/* tarif lembur (arahan HRD Des 2026, rumus lengkap di lib/lembur.ts): Senin–Sabtu Rp15.000 jam pertama + Rp10.000 per jam berikutnya;
+   Minggu lembur biasa Rp20.000/jam; event online hari Minggu Rp30.000/jam di kantor atau Rp20.000/jam di rumah; maksimal 8 jam (driver tanpa batas) */
+const LEMBUR_BAWAAN: Record<string, number> = { ...TARIF_LEMBUR_BAWAAN };
 const KUNCI_SETELAN = ['bpjs_kes_p', 'bpjs_kes_k', 'bpjs_kes_batas', 'jht_p', 'jht_k', 'jkk', 'jkm', 'jp_p', 'jp_k', 'jp_batas',
   ...Object.keys(LEMBUR_BAWAAN), 'slip_catatan'];
 const KODE_SISTEM = ['GAPOK', 'LEMBUR', 'ADJ', 'REIMB', 'MANGKIR', 'PTELAT', 'PHADIR', 'BPJSKES', 'JHT', 'JP', 'PKES', 'PJKK', 'PJKM', 'PJHT', 'PJP', 'KASBON', 'PPH21'];
-export const LABEL_LEMBUR: Record<string, string> = { biasa: 'Lembur biasa', event_onsite: 'Event online · on site', event_rumah: 'Event online · di rumah' };
+export const LABEL_LEMBUR: Record<string, string> = LABEL_GOLONGAN;
 
-type Setelan = SetelanBpjs & { lembur_jam_pertama: number; lembur_jam_berikut: number; lembur_event_onsite: number; lembur_event_rumah: number;
-  lembur_maks_jam: number; slip_catatan: string };
+type Setelan = SetelanBpjs & TarifLembur & { slip_catatan: string };
 async function setelanPayroll(): Promise<Setelan> {
   const r: Baris = {};
   for (const k of KUNCI_SETELAN) r[k] = await setg(k, '');
@@ -41,12 +41,9 @@ async function setelanPayroll(): Promise<Setelan> {
   for (const [k, v] of Object.entries(LEMBUR_BAWAAN)) r[k] = r[k] === '' || !Number.isFinite(Number(r[k])) ? v : Number(r[k]);
   return r as Setelan;
 }
-/* upah satu lembur: jam dibatasi maksimal; jam pertama (lembur biasa) dihitung sebanding bila kurang dari 1 jam */
-export function upahLemburHrd(menit: number, jenis: string, prm: Pick<Setelan, 'lembur_jam_pertama' | 'lembur_jam_berikut' | 'lembur_event_onsite' | 'lembur_event_rumah' | 'lembur_maks_jam'>) {
-  const jam = Math.min(Math.max(0, menit) / 60, prm.lembur_maks_jam > 0 ? prm.lembur_maks_jam : 24);
-  const nominal = jenis === 'event_onsite' ? jam * prm.lembur_event_onsite : jenis === 'event_rumah' ? jam * prm.lembur_event_rumah
-    : jam <= 1 ? jam * prm.lembur_jam_pertama : prm.lembur_jam_pertama + (jam - 1) * prm.lembur_jam_berikut;
-  return { jam, nominal: Math.round(nominal), dibatasi: menit / 60 > jam };
+/* upah satu lembur (lib/lembur.ts): jam dibatasi maksimal kecuali driver; jam pertama Senin–Sabtu sebanding bila kurang dari 1 jam */
+export function upahLemburHrd(menit: number, jenis: string, prm: TarifLembur, tanggal = '2000-01-01', tanpaBatas = false) {
+  return hitungUpahLembur(menit, tanggal, jenis, prm, tanpaBatas);
 }
 const periodeRow = (p: string) => q1('SELECT * FROM payroll_periode WHERE periode=?', [p]);
 const komponenKaryawan = (uid: number) => q(`SELECT k.*, COALESCE(g.nominal,0) nominal FROM komponen_gaji k
@@ -96,9 +93,9 @@ async function hitungSlip(u: User, per: Baris, prm: Setelan, status: Record<stri
     const perJenis: Record<string, number> = {};
     for (const l of await q(`SELECT tanggal, menit, jenis_lembur FROM pengajuan WHERE user_id=? AND jenis='lembur' AND status='Disetujui'
       AND DATE(tgl_putusan) BETWEEN ? AND ? ORDER BY tanggal`, [u.id, awal, akhir])) {
-      const h = upahLemburHrd(Number(l.menit), l.jenis_lembur || 'biasa', prm);
+      const h = upahLemburHrd(Number(l.menit), l.jenis_lembur || 'biasa', prm, String(l.tanggal), Number(u.lembur_tanpa_batas) === 1);
       totLembur += h.nominal; totJam += h.jam; if (h.dibatasi) batas++;
-      perJenis[l.jenis_lembur || 'biasa'] = (perJenis[l.jenis_lembur || 'biasa'] ?? 0) + h.jam;
+      perJenis[h.golongan] = (perJenis[h.golongan] ?? 0) + h.jam;
     }
     const ket = Object.entries(perJenis).map(([j, jam]) => `${LABEL_LEMBUR[j] ?? j} ${angkaJam(jam)} jam`).join(' · ') + (batas ? ` · ${batas}× dibatasi ${prm.lembur_maks_jam} jam` : '');
     tambah('LEMBUR', 'Upah Lembur', 'pendapatan', totLembur, true, ket);
@@ -180,7 +177,7 @@ async function hitungSlip(u: User, per: Baris, prm: Setelan, status: Record<stri
 /* hitung & simpan slip untuk semua karyawan (atau satu karyawan) pada periode draf */
 async function hitungPeriode(per: Baris, hanyaUser: number | null = null) {
   const prm = await setelanPayroll();
-  const users = await q(`SELECT u.*, g.gaji_pokok, g.ptkp, g.ikut_bpjs_kes, g.ikut_bpjs_tk, g.ikut_jp, g.dasar_bpjs, g.upah_bpjs_tk, g.upah_bpjs_kes, g.dapat_lembur, g.kena_pph21
+  const users = await q(`SELECT u.*, g.gaji_pokok, g.ptkp, g.ikut_bpjs_kes, g.ikut_bpjs_tk, g.ikut_jp, g.dasar_bpjs, g.upah_bpjs_tk, g.upah_bpjs_kes, g.dapat_lembur, g.lembur_tanpa_batas, g.kena_pph21
     FROM users u JOIN gaji_karyawan g ON g.user_id=u.id WHERE g.gaji_pokok > 0` + (hanyaUser ? ' AND u.id=?' : ''), hanyaUser ? [hanyaUser] : []);
   const ap = await aturanPotongan();
   const dari = periodeAwal(per.periode, ap.tutup), sampai = periodeAkhir(per.periode, ap.tutup);
@@ -262,7 +259,7 @@ export const aksiPayroll: KumpulanAksi = {
     await need(PERAN_PAYROLL);
     const rows = await q(`SELECT u.id, u.nik, u.nama, u.jabatan, u.dept, u.role, u.aktif, u.status_kerja, u.tgl_masuk, u.tgl_keluar,
         u.bank_nama, u.bank_rekening, u.npwp, u.status_nikah, c.nama cnama,
-        g.gaji_pokok, g.ptkp, g.ikut_bpjs_kes, g.ikut_bpjs_tk, g.ikut_jp, g.dasar_bpjs, g.dapat_lembur, g.kena_pph21, g.diubah_oleh, g.updated_at
+        g.gaji_pokok, g.ptkp, g.ikut_bpjs_kes, g.ikut_bpjs_tk, g.ikut_jp, g.dasar_bpjs, g.dapat_lembur, g.lembur_tanpa_batas, g.kena_pph21, g.diubah_oleh, g.updated_at
       FROM users u LEFT JOIN gaji_karyawan g ON g.user_id=u.id LEFT JOIN cabang c ON c.id=u.cabang_id
       WHERE u.aktif=1 OR u.tgl_keluar >= DATE_SUB(CURDATE(), INTERVAL 3 MONTH) ORDER BY u.nama`);
     const komp: Record<number, Record<number, number>> = {};
@@ -273,7 +270,7 @@ export const aksiPayroll: KumpulanAksi = {
       statusKerja: r.status_kerja, tglMasuk: r.tgl_masuk, tglKeluar: r.tgl_keluar, bankNama: r.bank_nama, bankRekening: r.bank_rekening, npwp: r.npwp,
       terdaftar: Number(r.gaji_pokok ?? 0) > 0, gajiPokok: Number(r.gaji_pokok ?? 0), ptkp: r.ptkp || 'TK/0',
       ikutBpjsKes: ya(r.ikut_bpjs_kes), ikutBpjsTk: ya(r.ikut_bpjs_tk), ikutJp: ya(r.ikut_jp),
-      dasarBpjs: r.dasar_bpjs !== null ? Number(r.dasar_bpjs) : null, dapatLembur: ya(r.dapat_lembur), kenaPph21: ya(r.kena_pph21),
+      dasarBpjs: r.dasar_bpjs !== null ? Number(r.dasar_bpjs) : null, dapatLembur: ya(r.dapat_lembur), lemburTanpaBatas: Number(r.lembur_tanpa_batas) === 1, kenaPph21: ya(r.kena_pph21),
       diubahOleh: r.diubah_oleh ?? '', diubahPada: r.updated_at ?? null, komponen: komp[r.id] ?? {},
     }));
   },
@@ -300,8 +297,11 @@ export const aksiPayroll: KumpulanAksi = {
       for (const [kid, nom] of komponen)
         await exec('INSERT INTO gaji_komponen (user_id,komponen_id,nominal) VALUES (?,?,?) ON DUPLICATE KEY UPDATE nominal=VALUES(nominal)',
           [uid, parseInt(kid, 10), parseInt(String(nom).replace(/[^\d-]/g, ''), 10) || 0]);
+      // driver: lembur tanpa batas jam (hanya diubah bila dikirim dari formulir)
+      if ('lemburTanpaBatas' in m) await exec('UPDATE gaji_karyawan SET lembur_tanpa_batas=? WHERE user_id=?', [+bendera(m, 'lemburTanpaBatas', false), uid]);
     });
-    await logAksi(u.id, 'ubah_gaji', nama + (lama !== null && Number(lama) !== gapok ? `: ${rupiah(Number(lama))} → ${rupiah(gapok)}` : ''));
+    await logAksi(u.id, 'ubah_gaji', nama + (lama !== null && Number(lama) !== gapok ? `: ${rupiah(Number(lama))} → ${rupiah(gapok)}` : '')
+      + ('lemburTanpaBatas' in m ? ` · lembur tanpa batas jam: ${bendera(m, 'lemburTanpaBatas', false) ? 'ya' : 'tidak'}` : ''));
     return { pesan: `Data gaji ${nama} tersimpan` };
   },
 

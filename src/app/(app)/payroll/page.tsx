@@ -176,9 +176,9 @@ function TabGaji() {
     function Form() {
       const [pokok, setPokok] = useState<number>(g.gajiPokok), [ptkp, setPtkp] = useState<string>(g.ptkp);
       const [nilaiK, setNilaiK] = useState<Record<number, number>>(() => Object.fromEntries(aktifK.map((k) => [k.id, g.komponen[k.id] || 0])));
-      const [pph, setPph] = useState<boolean>(g.kenaPph21), [lembur, setLembur] = useState<boolean>(g.dapatLembur);
+      const [pph, setPph] = useState<boolean>(g.kenaPph21), [lembur, setLembur] = useState<boolean>(g.dapatLembur), [tanpaBatas, setTanpaBatas] = useState<boolean>(!!g.lemburTanpaBatas);
       // kepesertaan & upah BPJS diatur di menu BPJS (tidak dikirim dari sini agar tidak saling menimpa)
-      const kirim = () => api<{ pesan: string }>('py_gaji_simpan', { userId: g.id, gajiPokok: pokok, ptkp, komponen: nilaiK, kenaPph21: +pph, dapatLembur: +lembur })
+      const kirim = () => api<{ pesan: string }>('py_gaji_simpan', { userId: g.id, gajiPokok: pokok, ptkp, komponen: nilaiK, kenaPph21: +pph, dapatLembur: +lembur, lemburTanpaBatas: +tanpaBatas })
         .then((r) => { tutupSheet(); toast(r.pesan); muat(); }).catch(galat);
       return (<>
         <h3><Ikon n="calculator" />Gaji — {g.nama}</h3>
@@ -193,6 +193,7 @@ function TabGaji() {
           Kepesertaan & upah BPJS diatur di menu <a href="/bpjs">BPJS</a>.</div>
         <Sakelar on={pph} ubah={setPph} judul="Potong PPh 21" ket="Metode gross — pajak ditanggung karyawan" />
         <Sakelar on={lembur} ubah={setLembur} judul="Mendapat upah lembur" ket="Matikan untuk jabatan manajerial" />
+        {lembur && <Sakelar on={tanpaBatas} ubah={setTanpaBatas} judul="Lembur tanpa batas jam (driver)" ket="Tanpa batas maksimal jam per lembur; hanya lembur biasa (Senin–Sabtu / Minggu), tanpa pilihan event online" />}
         <button className="btn" onClick={kirim}><Ikon n="check" />Simpan</button>
         <button className="btn ghost" onClick={tutupSheet}>Batal</button>
       </>);

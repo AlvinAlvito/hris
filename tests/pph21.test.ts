@@ -65,3 +65,20 @@ test('Lembur', () => {
   sama(upahLembur(900, 5190000, true, 173, 5).nominal, 930000, 'dibatasi 12 jam: 31 × 30rb');
   sama(upahLembur(30, 5190000, false).nominal, 22500, '30 menit: 0,75 × 30rb');
 });
+
+test('Lembur POSI (arahan HRD Des 2026)', async () => {
+  const { hitungUpahLembur: u, TARIF_LEMBUR_BAWAAN: T } = await import('../src/lib/lembur');
+  // 2026-12-01 Selasa, 2026-12-06 Minggu, 2026-11-22 Minggu (sebelum aturan baru), 2026-11-28 Sabtu
+  sama(u(60, '2026-12-01', 'biasa', T).nominal, 15000, 'Senin–Sabtu 1 jam');
+  sama(u(240, '2026-12-01', 'biasa', T).nominal, 45000, 'Senin–Sabtu 4 jam: 15rb + 3 × 10rb');
+  sama(u(30, '2026-12-01', 'biasa', T).nominal, 7500, 'Senin–Sabtu 30 menit sebanding');
+  sama(u(600, '2026-11-28', 'biasa', T).nominal, 85000, 'Sabtu 10 jam dibatasi 8: 15rb + 7 × 10rb');
+  sama(u(240, '2026-12-06', 'biasa', T).nominal, 80000, 'Minggu lembur biasa 4 jam × 20rb');
+  sama(u(240, '2026-12-06', 'event_rumah', T).nominal, 80000, 'Minggu event di rumah 4 jam × 20rb');
+  sama(u(240, '2026-12-06', 'event_onsite', T).nominal, 120000, 'Minggu event di kantor 4 jam × 30rb');
+  sama(u(600, '2026-12-06', 'event_onsite', T).nominal, 240000, 'Minggu event dibatasi 8 jam × 30rb');
+  sama(u(240, '2026-11-22', 'biasa', T).nominal, 45000, 'Minggu sebelum 27 Nov: tarif lama Senin–Sabtu');
+  sama(u(720, '2026-12-01', 'biasa', T, true).nominal, 125000, 'driver 12 jam tanpa batas: 15rb + 11 × 10rb');
+  sama(u(720, '2026-12-06', 'biasa', T, true).nominal, 240000, 'driver Minggu 12 jam × 20rb');
+  sama(u(720, '2026-11-20', 'biasa', T, true).nominal, 85000, 'driver sebelum 27 Nov tetap dibatasi 8 jam');
+});

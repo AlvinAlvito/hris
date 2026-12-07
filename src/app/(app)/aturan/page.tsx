@@ -11,7 +11,7 @@ type Data = Record<string, any>;
 const TAB: [string, string, string, string[]][] = [
   ['absen', 'fingerprint', 'Absensi & Jam Kerja', ['toleransi', 'tanggal_mulai_hris', 'libur_nasional_aktif', 'batas_jam_terbuka', 'wajib_foto', 'titik_awal_oleh_admin', 'min_jarak_default', 'rekomendasi_atasan']],
   ['potong', 'receipt', 'Potongan Gaji', ['periode_tutup', 'telat_bebas_menit', 'telat_blok_menit', 'telat_denda', 'potong_izin_persen', 'potong_alpa_persen', 'potong_sakit_persen', 'potong_batas_tkeh']],
-  ['lembur', 'alarm-clock', 'Lembur', ['lembur_jam_pertama', 'lembur_jam_berikut', 'lembur_event_onsite', 'lembur_event_rumah', 'lembur_maks_jam', 'lembur_min_menit']],
+  ['lembur', 'alarm-clock', 'Lembur', ['lembur_jam_pertama', 'lembur_jam_berikut', 'lembur_minggu', 'lembur_event_onsite', 'lembur_event_rumah', 'lembur_maks_jam', 'lembur_min_menit']],
   ['cuti', 'plane', 'Cuti & Dinas', ['jatah_default', 'dlk_kompensasi']],
   ['bpjs', 'shield-check', 'BPJS & Slip', ['bpjs_kes_p', 'bpjs_kes_k', 'bpjs_kes_batas', 'jht_p', 'jht_k', 'jkk', 'jkm', 'jp_p', 'jp_k', 'jp_batas', 'bpjs_npp', 'bpjs_kes_kode', 'slip_catatan']],
 ];
@@ -166,16 +166,18 @@ function TabLembur({ v, set }: P) {
   return (<>
     <h3 style={{ marginTop: 0 }}><Ikon n="alarm-clock" />Tarif lembur</h3>
     <div className="grid-3" style={{ gap: 12 }}>
-      <Angka v={v} set={set} k="lembur_jam_pertama" label="Lembur biasa — jam pertama" rp />
-      <Angka v={v} set={set} k="lembur_jam_berikut" label="Lembur biasa — per jam berikutnya" rp />
-      <Angka v={v} set={set} k="lembur_maks_jam" label="Maksimal per lembur" satuan="jam" ket="Pengajuan lebih lama ditolak; data lama dibayar sebatas ini." />
-      <Angka v={v} set={set} k="lembur_event_onsite" label="Event online (Minggu) — on site" rp satuan="/jam" />
-      <Angka v={v} set={set} k="lembur_event_rumah" label="Event online (Minggu) — di rumah" rp satuan="/jam" />
+      <Angka v={v} set={set} k="lembur_jam_pertama" label="Senin–Sabtu — jam pertama" rp />
+      <Angka v={v} set={set} k="lembur_jam_berikut" label="Senin–Sabtu — per jam berikutnya" rp />
+      <Angka v={v} set={set} k="lembur_maks_jam" label="Maksimal per lembur" satuan="jam" ket="Pengajuan lebih lama ditolak; data lama dibayar sebatas ini. Driver (diatur di Payroll → Data gaji) tanpa batas." />
+      <Angka v={v} set={set} k="lembur_minggu" label="Minggu — lembur biasa" rp satuan="/jam" />
+      <Angka v={v} set={set} k="lembur_event_onsite" label="Minggu — event online di kantor" rp satuan="/jam" />
+      <Angka v={v} set={set} k="lembur_event_rumah" label="Minggu — event online di rumah" rp satuan="/jam" />
       <Angka v={v} set={set} k="lembur_min_menit" label="Kelebihan jam tercatat lembur di absensi" satuan="menit" ket="Hanya penanda di rekap absensi; yang dibayar tetap pengajuan lembur yang disetujui." />
     </div>
-    <div className="note tiny" style={{ marginTop: 10 }}>Karyawan memilih jenis lembur saat mengajukan. Lembur dibayar di periode gaji tanggal <b>disetujui</b>.<br />
-      Contoh: biasa 1 jam = {rupiah(biasa(1))} · 3 jam = {rupiah(biasa(3))} · 10 jam (dibatasi {maks} jam) = {rupiah(biasa(10))} · on site 4 jam = {rupiah(Math.min(4, maks) * angkaRp(v.lembur_event_onsite))}
-      {' '}· di rumah 4 jam = {rupiah(Math.min(4, maks) * angkaRp(v.lembur_event_rumah))}</div>
+    <div className="note tiny" style={{ marginTop: 10 }}>Karyawan memilih lokasi (rumah / kantor) dan, untuk hari Minggu, lembur biasa atau event online saat mengajukan. Aturan hari Minggu &amp; driver berlaku untuk lembur tanggal 27 Nov 2026 ke atas.
+      Lembur dibayar di periode gaji tanggal <b>disetujui</b>.<br />
+      Contoh: biasa 1 jam = {rupiah(biasa(1))} · 3 jam = {rupiah(biasa(3))} · 10 jam (dibatasi {maks} jam) = {rupiah(biasa(10))} · di kantor 4 jam = {rupiah(Math.min(4, maks) * angkaRp(v.lembur_event_onsite))}
+      {' '}· di rumah 4 jam = {rupiah(Math.min(4, maks) * angkaRp(v.lembur_event_rumah))} · Minggu biasa 4 jam = {rupiah(Math.min(4, maks) * angkaRp(v.lembur_minggu))}</div>
   </>);
 }
 

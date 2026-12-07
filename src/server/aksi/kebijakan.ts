@@ -29,10 +29,11 @@ export const SPEK_ATURAN: Spek[] = [
   { k: 'potong_sakit_persen', label: 'Potongan sakit (% per hari)', jenis: 'int', min: 0, max: 100, bawaan: 50 },
   { k: 'potong_batas_tkeh', label: 'Total potongan maksimal sebesar tunjangan kehadiran', jenis: 'bool', bawaan: 1 },
   // lembur
-  { k: 'lembur_jam_pertama', label: 'Lembur biasa — jam pertama (Rp)', jenis: 'int', min: 0, max: 100000000, bawaan: 15000 },
-  { k: 'lembur_jam_berikut', label: 'Lembur biasa — per jam berikutnya (Rp)', jenis: 'int', min: 0, max: 100000000, bawaan: 10000 },
-  { k: 'lembur_event_onsite', label: 'Event online on site (Rp/jam)', jenis: 'int', min: 0, max: 100000000, bawaan: 30000 },
-  { k: 'lembur_event_rumah', label: 'Event online di rumah (Rp/jam)', jenis: 'int', min: 0, max: 100000000, bawaan: 20000 },
+  { k: 'lembur_jam_pertama', label: 'Lembur Senin–Sabtu — jam pertama (Rp)', jenis: 'int', min: 0, max: 100000000, bawaan: 15000 },
+  { k: 'lembur_jam_berikut', label: 'Lembur Senin–Sabtu — per jam berikutnya (Rp)', jenis: 'int', min: 0, max: 100000000, bawaan: 10000 },
+  { k: 'lembur_minggu', label: 'Lembur biasa hari Minggu (Rp/jam)', jenis: 'int', min: 0, max: 100000000, bawaan: 20000 },
+  { k: 'lembur_event_onsite', label: 'Event online hari Minggu di kantor (Rp/jam)', jenis: 'int', min: 0, max: 100000000, bawaan: 30000 },
+  { k: 'lembur_event_rumah', label: 'Event online hari Minggu di rumah (Rp/jam)', jenis: 'int', min: 0, max: 100000000, bawaan: 20000 },
   { k: 'lembur_maks_jam', label: 'Maksimal jam per lembur', jenis: 'int', min: 1, max: 24, bawaan: 8 },
   { k: 'lembur_min_menit', label: 'Kelebihan jam tercatat lembur di absensi mulai (menit)', jenis: 'int', min: 0, max: 600, bawaan: 30 },
   // cuti & dinas

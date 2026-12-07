@@ -2,7 +2,8 @@
 /* Formulir pengajuan pegawai: cuti, izin/sakit, setengah hari, WFH, dinas luar kota, lembur, lupa clock in / out, izin terlambat */
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/klien/api';
-import { pad, todayStr } from '@/lib/klien/format';
+import { jamKerjaTeks, pad, rupiah, todayStr } from '@/lib/klien/format';
+import { aturanBaru, hariKe, hitungUpahLembur, LABEL_GOLONGAN, LABEL_LOKASI, TARIF_LEMBUR_BAWAAN, type TarifLembur } from '@/lib/lembur';
 import { useAplikasi } from './Aplikasi';
 import { Ikon } from './Ikon';
 import { dataBukti, InputBuktiPengajuan } from './BuktiPengajuan';
@@ -189,35 +190,61 @@ export function FormCuti({ selesai }: { selesai: Selesai }) {
 
 /* ---------- lembur ---------- */
 export function FormLembur({ selesai }: { selesai: Selesai }) {
-  const { tutupSheet, toast, galat, settings } = useAplikasi();
+  const { me, tutupSheet, toast, galat, settings } = useAplikasi();
   const [tgl, setTgl] = useState(todayStr());
   const [a, setA] = useState('17:00');
   const [b, setB] = useState('20:00');
-  const [alasan, setAlasan] = useState(''), [jenisLembur, setJenisLembur] = useState('biasa');
+  const [alasan, setAlasan] = useState(''), [jenisLama, setJenisLama] = useState('biasa');
+  // alur HRD (lembur mulai 27 Nov 2026): pilih hari → Senin–Sabtu: lokasi; Minggu: lembur biasa / event online → lokasi
+  const [event, setEvent] = useState(false), [lokasi, setLokasi] = useState<'' | 'kantor' | 'rumah'>('');
   const [buktiLink, setBuktiLink] = useState(''), [buktiFile, setBuktiFile] = useState<File | null>(null);
   const [kirim, setKirim] = useState(false);
+  const baru = !!tgl && aturanBaru(tgl), minggu = !!tgl && hariKe(tgl) === 7, driver = !!me?.lemburTanpaBatas;
+  const bolehEvent = baru && minggu && !driver;
+  const jenisLembur = !baru ? jenisLama : bolehEvent && event ? (lokasi === 'rumah' ? 'event_rumah' : 'event_onsite') : 'biasa';
+  const menit = useMemo(() => { if (!/^\d\d:\d\d$/.test(a) || !/^\d\d:\d\d$/.test(b)) return 0; const [h1, m1] = a.split(':').map(Number), [h2, m2] = b.split(':').map(Number);
+    let d = h2 * 60 + m2 - (h1 * 60 + m1); if (d <= 0) d += 1440; return d; }, [a, b]);
+  const tarif: TarifLembur = { ...TARIF_LEMBUR_BAWAAN, ...(settings.lemburTarif ?? {}) };
+  const perkiraan = tgl && menit ? hitungUpahLembur(menit, tgl, jenisLembur, tarif, driver) : null;
   const ajukan = async () => {
+    if (baru && !lokasi) { toast('Pilih lokasi lembur: rumah atau kantor', true); return; }
     setKirim(true);
     try {
-      const r = await api<{ pesan: string }>('pengajuan_ajukan', { jenis: 'lembur', tanggal: tgl, jamMulai: a, jamSelesai: b, jenisLembur, alasan: alasan.trim(), buktiLink: buktiLink.trim(), buktiFile: await dataBukti(buktiFile) });
+      const r = await api<{ pesan: string }>('pengajuan_ajukan', { jenis: 'lembur', tanggal: tgl, jamMulai: a, jamSelesai: b, jenisLembur, lokasi, alasan: alasan.trim(), buktiLink: buktiLink.trim(), buktiFile: await dataBukti(buktiFile) });
       tutupSheet(); toast(r.pesan); selesai();
     } catch (e) { galat(e); setKirim(false); }
   };
+  const pilih = <T extends string | boolean>(nilai: T, kini: T, ubah: (v: T) => void, ikon: string, teks: string) =>
+    <button type="button" className={kini === nilai ? 'on' : ''} onClick={() => ubah(nilai)}><Ikon n={ikon} />{teks}</button>;
   return (
     <>
       <h3>Ajukan Lembur</h3>
-      <label>Tanggal lembur</label><input type="date" value={tgl} onChange={(e) => setTgl(e.target.value)} />
-      <div className="tiny muted" style={{ marginTop: 4 }}>Bisa diajukan sampai 90 hari setelah tanggal lembur.</div>
-      <label>Jenis lembur</label>
-      <select value={jenisLembur} onChange={(e) => setJenisLembur(e.target.value)}>
-        <option value="biasa">Lembur biasa</option>
-        <option value="event_onsite">Event online (hari Minggu) — di lokasi / on site</option>
-        <option value="event_rumah">Event online (hari Minggu) — dari rumah</option></select>
+      <label>Tanggal lembur</label><input type="date" value={tgl} onChange={(e) => { if (e.target.value) { setTgl(e.target.value); setEvent(false); } }} />
+      <div className="tiny muted" style={{ marginTop: 4 }}>{tgl ? `${['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'][hariKe(tgl) % 7]} · ` : ''}Bisa diajukan sampai 90 hari setelah tanggal lembur.</div>
+      {baru ? (<>
+        {bolehEvent && <><label>Jenis lembur hari Minggu</label>
+          <div className="seg">{pilih(false, event, setEvent, 'clock', 'Lembur biasa')}{pilih(true, event, setEvent, 'video', 'Event online')}</div></>}
+        <label>Lokasi lembur</label>
+        <div className="seg">{pilih<'' | 'kantor' | 'rumah'>('kantor', lokasi, setLokasi, 'building-2', 'Kantor')}{pilih<'' | 'kantor' | 'rumah'>('rumah', lokasi, setLokasi, 'house', 'Rumah')}</div>
+      </>) : (<>
+        <label>Jenis lembur</label>
+        <select value={jenisLama} onChange={(e) => setJenisLama(e.target.value)}>
+          <option value="biasa">Lembur biasa</option>
+          <option value="event_onsite">Event online (hari Minggu) — di lokasi / on site</option>
+          <option value="event_rumah">Event online (hari Minggu) — dari rumah</option></select>
+      </>)}
       <div className="row">
         <div><label>Jam mulai</label><input type="time" value={a} onChange={(e) => setA(e.target.value)} /></div>
         <div><label>Jam selesai</label><input type="time" value={b} onChange={(e) => setB(e.target.value)} /></div>
       </div>
-      <div className="tiny muted" style={{ marginTop: 4 }}>Maksimal {settings.lemburMaksJam || 8} jam per pengajuan.</div>
+      {perkiraan && <div className="note" style={{ marginTop: 10 }}>
+        <b>{LABEL_GOLONGAN[perkiraan.golongan]}</b>{lokasi && baru && perkiraan.golongan !== 'event_onsite' && perkiraan.golongan !== 'event_rumah' ? ` · ${LABEL_LOKASI[lokasi]}` : ''}<br />
+        {perkiraan.golongan === 'biasa' ? `${rupiah(tarif.lembur_jam_pertama)} jam pertama + ${rupiah(tarif.lembur_jam_berikut)} per jam berikutnya`
+          : `${rupiah(perkiraan.golongan === 'minggu' ? tarif.lembur_minggu : perkiraan.golongan === 'event_onsite' ? tarif.lembur_event_onsite : tarif.lembur_event_rumah)} per jam`}
+        {' · '}{perkiraan.maksJam === null ? 'tanpa batas jam' : `maks ${perkiraan.maksJam} jam`}<br />
+        Perkiraan upah {jamKerjaTeks(menit)}: <b>{rupiah(perkiraan.nominal)}</b>{perkiraan.dibatasi && <span className="tiny" style={{ color: 'var(--warning)' }}> (dibayar {perkiraan.maksJam} jam)</span>}
+      </div>}
+      {!driver && <div className="tiny muted" style={{ marginTop: 4 }}>Maksimal {settings.lemburMaksJam || 8} jam per pengajuan.</div>}
       <label>Alasan</label>
       <textarea maxLength={1000} value={alasan} onChange={(e) => setAlasan(e.target.value)} placeholder="mis. input nilai OSN" />
       <InputBuktiPengajuan link={buktiLink} setLink={setBuktiLink} file={buktiFile} setFile={setBuktiFile} />

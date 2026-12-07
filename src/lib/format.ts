@@ -1,5 +1,5 @@
 /* Bentuk data yang dikirim ke tampilan (sama dengan versi PHP). */
-import type { Baris } from './db';
+import { q1, type Baris } from './db';
 import {
   bulanKerja, cabangById, cutiAktif, cutiPenyesuaian, cutiTerpakai, periodeCuti, hariLiburMingguan, jatahCuti, labelJenis, labelKet, shiftById, sisaCuti, type User,
 } from './aturan';
@@ -36,6 +36,8 @@ export async function userPublik(u: User) {
     foto: u.foto_profil ? '/uploads/avatar/' + u.foto_profil : '',
     tema: u.tema ?? '', modeTampilan: u.mode_tampilan ?? 'auto',
     impersonasi: u.impersonasi ?? null,
+    // driver: lembur tanpa batas jam & hanya lembur biasa (diatur HC di Payroll → Data gaji)
+    lemburTanpaBatas: Number((await q1('SELECT lembur_tanpa_batas FROM gaji_karyawan WHERE user_id=?', [u.id]))?.lembur_tanpa_batas ?? 0) === 1,
   };
 }
 export type UserPublik = Awaited<ReturnType<typeof userPublik>>;
@@ -75,7 +77,7 @@ export async function pengajuanRow(x: Baris) {
     id: x.id, userId: x.user_id, nama: x.nama ?? '', nik: x.nik ?? '', cabang: x.cabang_nama ?? '',
     jenis: x.jenis, jenisLabel: labelJenis(x.jenis), tanggal: x.tanggal, tanggal2: x.tanggal2,
     shiftId: x.shift_id, shiftNama: sh?.nama ?? '', jamMulai: jam5(x.jam_mulai), jamSelesai: jam5(x.jam_selesai),
-    menit: x.menit, jenisLembur: x.jenis_lembur ?? 'biasa', alasan: x.alasan, buktiLink: x.bukti_link ?? '', status: x.status, dibuatOleh: x.dibuat_oleh ?? '', rekomendasi: x.rekomendasi, perekomendasi: x.perekomendasi,
+    menit: x.menit, jenisLembur: x.jenis_lembur ?? 'biasa', lokasiLembur: x.lokasi_lembur ?? '', alasan: x.alasan, buktiLink: x.bukti_link ?? '', status: x.status, dibuatOleh: x.dibuat_oleh ?? '', rekomendasi: x.rekomendasi, perekomendasi: x.perekomendasi,
     catatanRekomendasi: x.catatan_rekomendasi, approver: x.approver, catatanHr: x.catatan_hr,
     jadwalSebelum: x.jadwal_sebelum, jadwalSesudah: x.jadwal_sesudah, tglAjukan: x.created_at, tglPutusan: x.tgl_putusan,
   };
