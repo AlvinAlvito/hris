@@ -98,6 +98,26 @@ export async function klaimHapusDariFins(d: Record<string, any>) {
   return { ok: true };
 }
 
+/* pilihan kompetisi dari menu Data Kompetisi di FINS (urut pelaksanaan terbaru), disimpan sementara 1 menit.
+   Bila FINS tidak terjangkau: dipakai daftar terakhir yang berhasil, lalu nama kompetisi yang pernah dipakai di HRIS. */
+type PilihanKompetisi = { nama: string; jenis: string; tanggal: string };
+let cacheKompetisi: { waktu: number; data: PilihanKompetisi[] } | null = null;
+async function kompetisiFins(): Promise<{ data: PilihanKompetisi[]; dariFins: boolean }> {
+  if (cacheKompetisi && Date.now() - cacheKompetisi.waktu < 60_000) return { data: cacheKompetisi.data, dariFins: true };
+  if (finsAktif()) {
+    try {
+      const d = await kirimKeFins('kompetisi.daftar', {});
+      if (Array.isArray(d)) {
+        cacheKompetisi = { waktu: Date.now(), data: d.map((x: Baris) => ({ nama: String(x.nama ?? ''), jenis: String(x.jenis ?? ''), tanggal: String(x.tanggal ?? '') })).filter((x) => x.nama) };
+        return { data: cacheKompetisi.data, dariFins: true };
+      }
+    } catch (e) { console.error('[kompetisi dari FINS]', e instanceof Error ? e.message : e); }
+  }
+  if (cacheKompetisi) return { data: cacheKompetisi.data, dariFins: true };
+  const lokal = (await q("SELECT kompetisi FROM klaim_pengajuan WHERE kompetisi<>'' GROUP BY kompetisi ORDER BY MAX(id) DESC LIMIT 60")).map((x) => ({ nama: String(x.kompetisi), jenis: '', tanggal: '' }));
+  return { data: lokal, dariFins: false };
+}
+
 /* ======================= aksi karyawan ======================= */
 export const aksiKlaim: KumpulanAksi = {
   async klaim_saya(m) {
@@ -108,8 +128,9 @@ export const aksiKlaim: KumpulanAksi = {
       ORDER BY k.id DESC LIMIT 400`, semua ? [jenis] : [jenis, u.id]);
     const rek = await q(`SELECT bank_nama, bank_rekening, bank_atas_nama FROM klaim_pengajuan WHERE user_id=? AND jenis=? AND bank_rekening<>''
       GROUP BY bank_nama, bank_rekening, bank_atas_nama ORDER BY MAX(id) DESC LIMIT 15`, [u.id, jenis]);
-    const kompetisi = (await q("SELECT kompetisi FROM klaim_pengajuan WHERE kompetisi<>'' GROUP BY kompetisi ORDER BY MAX(id) DESC LIMIT 40")).map((x) => x.kompetisi);
-    return { item: l.map(ringkas), finsAktif: finsAktif(), bisaSemua: isAdminUp(u), divisi: u.dept ?? '', kompetisi,
+    const pk = await kompetisiFins();
+    return { item: l.map(ringkas), finsAktif: finsAktif(), bisaSemua: isAdminUp(u), divisi: u.dept ?? '', kompetisi: pk.data.map((x) => x.nama),
+      kompetisiPilihan: pk.data, kompetisiDariFins: pk.dariFins,
       rekeningLain: rek.map((x) => ({ nama: x.bank_nama, rekening: x.bank_rekening, atasNama: x.bank_atas_nama })), label: LABEL_KLAIM };
   },
 
@@ -168,7 +189,11 @@ export const aksiKlaim: KumpulanAksi = {
     if (kirim) {
       if (data.penerima_nama.length < 2) gagal(jenis === 'refund' ? 'Isi nama pemohon refund' : 'Isi nama pengajuan (penerima cashback)');
       if (data.penerima_hp.length < 8) gagal(jenis === 'refund' ? 'Isi nomor WA pemohon refund' : 'Isi nomor HP penerima');
-      if (data.kompetisi.length < 2) gagal('Isi nama kompetisi');
+      if (data.kompetisi.length < 2) gagal('Pilih kompetisi');
+      // kompetisi wajib dari Data Kompetisi FINS (nama lama di pengajuan yang direvisi tetap boleh)
+      const pk = await kompetisiFins();
+      if (pk.dariFins && pk.data.length && data.kompetisi !== (lama?.kompetisi ?? '') && !pk.data.some((x) => x.nama.toLowerCase() === data.kompetisi.toLowerCase()))
+        gagal('Pilih kompetisi dari daftar. Bila belum ada, minta Finance menambahkannya di menu Data Kompetisi FINS.');
       if (jenis === 'refund' && data.alasan.length < 5) gagal('Tuliskan alasan refund');
       if (jenis === 'cashback' && data.sekolah.length < 2) gagal('Isi nama sekolah');
       if (nominal <= 0) gagal(jenis === 'refund' ? 'Isi nominal refund' : 'Isi jumlah peserta & potongan per peserta (atau total cashback)');

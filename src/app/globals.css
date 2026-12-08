@@ -1038,3 +1038,24 @@ td.r,th.r{text-align:right}
   .ai-tombol-riwayat{display:inline-flex}
   .ai-item-aksi{display:flex}
 }
+
+/* pilihan kompetisi yang bisa dicari (form Refund & Cashback) */
+.pk{position:relative}
+.pk-tombol{width:100%;display:flex;align-items:center;gap:9px;min-height:46px;padding:10px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:500 14px var(--font);text-align:left;cursor:pointer}
+.pk-tombol span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-tombol.kosong span{color:var(--muted)}
+.pk-tombol .ik{width:16px;height:16px;flex:none;color:var(--muted)}
+.pk-tombol:focus-visible,.pk-tombol[aria-expanded="true"]{border-color:var(--sky);box-shadow:0 0 0 3px var(--ring)}
+.pk-panel{position:absolute;z-index:30;left:0;right:0;top:calc(100% + 6px);background:var(--surface);border:1px solid var(--line-2);border-radius:14px;box-shadow:var(--shadow-lg);overflow:hidden}
+.pk-cari{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.pk-cari .ik{width:16px;height:16px;color:var(--muted);flex:none}
+.pk-cari input{border:0 !important;box-shadow:none !important;background:transparent !important;padding:6px 0 !important;margin:0 !important;height:auto}
+.pk-panel ul{list-style:none;margin:0;padding:6px;max-height:280px;overflow:auto}
+.pk-panel li{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 8px;padding:9px 10px;border-radius:10px;cursor:pointer}
+.pk-panel li b{font-size:14px;color:var(--ink);font-weight:600}
+.pk-panel li small{grid-column:1;font-size:12px;color:var(--muted)}
+.pk-panel li .ik{grid-row:1/span 2;grid-column:2;width:16px;height:16px;color:var(--primary)}
+.pk-panel li:hover{background:var(--surface-2)}
+.pk-panel li.on{background:var(--sky-soft)}
+.pk-panel li.pk-kosong{display:block;cursor:default;color:var(--muted);font-size:13px}
+.pk-panel li.pk-kosong:hover{background:none}

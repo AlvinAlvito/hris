@@ -59,6 +59,40 @@ export function HalamanKlaim({ jenis }: { jenis: Jenis }) {
   </>);
 }
 
+/* ---------------- pilihan kompetisi (dari Data Kompetisi FINS, urut pelaksanaan terbaru, bisa dicari) ---------------- */
+type Kompetisi = { nama: string; jenis: string; tanggal: string };
+function PilihKompetisi({ nilai, ubah, pilihan, dariFins }: { nilai: string; ubah: (k: string) => void; pilihan: Kompetisi[]; dariFins: boolean }) {
+  const [buka, setBuka] = useState(false), [cari, setCari] = useState(''), kotak = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!buka) return;
+    const tutup = (e: MouseEvent) => { if (kotak.current && !kotak.current.contains(e.target as Node)) setBuka(false); };
+    document.addEventListener('mousedown', tutup);
+    return () => document.removeEventListener('mousedown', tutup);
+  }, [buka]);
+  // FINS belum terhubung & belum ada riwayat: tetap bisa diketik
+  if (!dariFins && !pilihan.length) return <input value={nilai} onChange={(e) => ubah(e.target.value)} placeholder="mis. MSO 2026, Taput SO, OST 2026" />;
+  const kata = cari.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const daftar = [...(nilai && !pilihan.some((k) => k.nama === nilai) ? [{ nama: nilai, jenis: '', tanggal: '' }] : []), ...pilihan]
+    .filter((k) => kata.every((w) => k.nama.toLowerCase().includes(w)));
+  const pilih = (k: string) => { ubah(k); setBuka(false); setCari(''); };
+  const ket = (k: Kompetisi) => [k.jenis === 'online' ? 'Online' : k.jenis === 'offline' ? 'Offline' : '', k.tanggal ? tglPendek(k.tanggal) : ''].filter(Boolean).join(' · ');
+  return (
+    <div className="pk" ref={kotak}>
+      <button type="button" className={'pk-tombol' + (nilai ? '' : ' kosong')} onClick={() => setBuka(!buka)} aria-haspopup="listbox" aria-expanded={buka}>
+        <Ikon n="trophy" /><span>{nilai || 'Pilih kompetisi…'}</span><Ikon n="chevron-down" /></button>
+      {buka && <div className="pk-panel">
+        <div className="pk-cari"><Ikon n="search" /><input autoFocus value={cari} onChange={(e) => setCari(e.target.value)} placeholder="Cari kompetisi…"
+          onKeyDown={(e) => { if (e.key === 'Escape') setBuka(false); if (e.key === 'Enter' && daftar[0]) { e.preventDefault(); pilih(daftar[0].nama); } }} /></div>
+        <ul role="listbox">
+          {daftar.map((k) => <li key={k.nama} role="option" aria-selected={k.nama === nilai} className={k.nama === nilai ? 'on' : ''} onClick={() => pilih(k.nama)}>
+            <b>{k.nama}</b>{ket(k) && <small>{ket(k)}</small>}{k.nama === nilai && <Ikon n="check" />}</li>)}
+          {!daftar.length && <li className="pk-kosong">{pilihan.length ? `Tidak ada kompetisi "${cari}".` : 'Belum ada data kompetisi.'} Minta Finance menambahkannya di menu Data Kompetisi FINS.</li>}
+        </ul>
+      </div>}
+    </div>
+  );
+}
+
 /* ---------------- form ---------------- */
 function FormKlaim({ jenis, data, lama, selesai }: { jenis: Jenis; data: Data; lama: Data | null; selesai: () => void }) {
   const { tutupSheet, toast, galat } = useAplikasi();
@@ -98,8 +132,8 @@ function FormKlaim({ jenis, data, lama, selesai }: { jenis: Jenis; data: Data; l
     <BilahTutup judul={(lama ? 'Ubah ' : 'Ajukan ') + (cb ? 'Cashback' : 'Refund')} />
     {lama?.status === 'revisi' && lama.catatan && <div className="warn">Catatan Finance: {lama.catatan}</div>}
     <div className="dn-rekening">
-      <label>Nama kompetisi *</label><input value={v.kompetisi} onChange={set('kompetisi')} list="kl-kompetisi" placeholder="mis. MSO 2026, Taput SO, OST 2026" />
-      <datalist id="kl-kompetisi">{(data.kompetisi ?? []).map((k: string) => <option key={k} value={k} />)}</datalist>
+      <label>Kompetisi *</label>
+      <PilihKompetisi nilai={v.kompetisi} ubah={(k) => setV((x) => ({ ...x, kompetisi: k }))} pilihan={data.kompetisiPilihan ?? []} dariFins={!!data.kompetisiDariFins} />
       {cb ? (<>
         <label>Nama sekolah *</label><input value={v.sekolah} onChange={set('sekolah')} placeholder="mis. SMP Negeri 1 Raya" />
         <label>Provinsi</label><input value={v.provinsi} onChange={set('provinsi')} placeholder="mis. Sumatera Utara" />
