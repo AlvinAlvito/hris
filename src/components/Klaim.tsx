@@ -61,11 +61,16 @@ export function HalamanKlaim({ jenis }: { jenis: Jenis }) {
 
 /* ---------------- pilihan kompetisi (dari Data Kompetisi FINS, urut pelaksanaan terbaru, bisa dicari) ---------------- */
 type Kompetisi = { nama: string; jenis: string; tanggal: string };
-function PilihKompetisi({ nilai, ubah, pilihan, dariFins }: { nilai: string; ubah: (k: string) => void; pilihan: Kompetisi[]; dariFins: boolean }) {
+function PilihKompetisi({ nilai, ubah, pilihan: awal, dariFins }: { nilai: string; ubah: (k: string) => void; pilihan: Kompetisi[]; dariFins: boolean }) {
+  const { toast, galat } = useAplikasi();
   const [buka, setBuka] = useState(false), [cari, setCari] = useState(''), kotak = useRef<HTMLDivElement>(null);
+  const [pilihan, setPilihan] = useState<Kompetisi[]>(awal);
+  // kompetisi yang belum ada bisa ditambah karyawan sendiri (tersimpan di Data Kompetisi FINS)
+  const [tambah, setTambah] = useState<null | { nama: string; jenis: string; tanggal: string }>(null), [kirim, setKirim] = useState(false);
+  useEffect(() => { setPilihan(awal); }, [awal]);
   useEffect(() => {
     if (!buka) return;
-    const tutup = (e: MouseEvent) => { if (kotak.current && !kotak.current.contains(e.target as Node)) setBuka(false); };
+    const tutup = (e: MouseEvent) => { if (kotak.current && !kotak.current.contains(e.target as Node)) { setBuka(false); setTambah(null); } };
     document.addEventListener('mousedown', tutup);
     return () => document.removeEventListener('mousedown', tutup);
   }, [buka]);
@@ -74,20 +79,46 @@ function PilihKompetisi({ nilai, ubah, pilihan, dariFins }: { nilai: string; uba
   const kata = cari.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const daftar = [...(nilai && !pilihan.some((k) => k.nama === nilai) ? [{ nama: nilai, jenis: '', tanggal: '' }] : []), ...pilihan]
     .filter((k) => kata.every((w) => k.nama.toLowerCase().includes(w)));
-  const pilih = (k: string) => { ubah(k); setBuka(false); setCari(''); };
+  const pilih = (k: string) => { ubah(k); setBuka(false); setCari(''); setTambah(null); };
   const ket = (k: Kompetisi) => [k.jenis === 'online' ? 'Online' : k.jenis === 'offline' ? 'Offline' : '', k.tanggal ? tglPendek(k.tanggal) : ''].filter(Boolean).join(' · ');
+  const simpanBaru = async () => {
+    if (!tambah) return;
+    setKirim(true);
+    try {
+      const r = await api<{ kompetisi: string; kompetisiPilihan: Kompetisi[]; pesan: string }>('klaim_kompetisi_tambah', tambah);
+      setPilihan(r.kompetisiPilihan); toast(r.pesan); pilih(r.kompetisi);
+    } catch (e) { galat(e); } finally { setKirim(false); }
+  };
   return (
     <div className="pk" ref={kotak}>
-      <button type="button" className={'pk-tombol' + (nilai ? '' : ' kosong')} onClick={() => setBuka(!buka)} aria-haspopup="listbox" aria-expanded={buka}>
+      <button type="button" className={'pk-tombol' + (nilai ? '' : ' kosong')} onClick={() => { setBuka(!buka); setTambah(null); }} aria-haspopup="listbox" aria-expanded={buka}>
         <Ikon n="trophy" /><span>{nilai || 'Pilih kompetisi…'}</span><Ikon n="chevron-down" /></button>
       {buka && <div className="pk-panel">
-        <div className="pk-cari"><Ikon n="search" /><input autoFocus value={cari} onChange={(e) => setCari(e.target.value)} placeholder="Cari kompetisi…"
-          onKeyDown={(e) => { if (e.key === 'Escape') setBuka(false); if (e.key === 'Enter' && daftar[0]) { e.preventDefault(); pilih(daftar[0].nama); } }} /></div>
-        <ul role="listbox">
-          {daftar.map((k) => <li key={k.nama} role="option" aria-selected={k.nama === nilai} className={k.nama === nilai ? 'on' : ''} onClick={() => pilih(k.nama)}>
-            <b>{k.nama}</b>{ket(k) && <small>{ket(k)}</small>}{k.nama === nilai && <Ikon n="check" />}</li>)}
-          {!daftar.length && <li className="pk-kosong">{pilihan.length ? `Tidak ada kompetisi "${cari}".` : 'Belum ada data kompetisi.'} Minta Finance menambahkannya di menu Data Kompetisi FINS.</li>}
-        </ul>
+        {tambah ? (
+          <div className="pk-tambah">
+            <b>Tambah kompetisi baru</b>
+            <label>Nama kompetisi</label><input autoFocus value={tambah.nama} maxLength={160} onChange={(e) => setTambah({ ...tambah, nama: e.target.value })} placeholder="mis. Tapteng Science Olympiad 2026" />
+            <label>Jenis</label>
+            <div className="seg">
+              <button type="button" className={tambah.jenis === 'offline' ? 'on' : ''} onClick={() => setTambah({ ...tambah, jenis: 'offline' })}><Ikon n="building-2" />Offline</button>
+              <button type="button" className={tambah.jenis === 'online' ? 'on' : ''} onClick={() => setTambah({ ...tambah, jenis: 'online' })}><Ikon n="monitor" />Online</button></div>
+            <label>Tanggal pelaksanaan</label><input type="date" value={tambah.tanggal} onChange={(e) => setTambah({ ...tambah, tanggal: e.target.value })} />
+            <div className="pk-tambah-aksi">
+              <button type="button" className="btn ghost sm" onClick={() => setTambah(null)}>Kembali</button>
+              <button type="button" className="btn sm" disabled={kirim || tambah.nama.trim().length < 3 || !tambah.jenis || !tambah.tanggal} onClick={simpanBaru}>
+                <Ikon n="plus" />{kirim ? 'Menyimpan…' : 'Tambahkan'}</button></div>
+          </div>
+        ) : (<>
+          <div className="pk-cari"><Ikon n="search" /><input autoFocus value={cari} onChange={(e) => setCari(e.target.value)} placeholder="Cari kompetisi…"
+            onKeyDown={(e) => { if (e.key === 'Escape') setBuka(false); if (e.key === 'Enter' && daftar[0]) { e.preventDefault(); pilih(daftar[0].nama); } }} /></div>
+          <ul role="listbox">
+            {daftar.map((k) => <li key={k.nama} role="option" aria-selected={k.nama === nilai} className={k.nama === nilai ? 'on' : ''} onClick={() => pilih(k.nama)}>
+              <b>{k.nama}</b>{ket(k) && <small>{ket(k)}</small>}{k.nama === nilai && <Ikon n="check" />}</li>)}
+            {!daftar.length && <li className="pk-kosong">{pilihan.length ? `Kompetisi "${cari}" belum ada.` : 'Belum ada data kompetisi.'}</li>}
+          </ul>
+          {dariFins && <button type="button" className="pk-baru" onClick={() => setTambah({ nama: cari.trim(), jenis: '', tanggal: '' })}>
+            <Ikon n="plus" />{cari.trim() && !daftar.some((k) => k.nama.toLowerCase() === cari.trim().toLowerCase()) ? `Tambah kompetisi "${cari.trim()}"` : 'Tambah kompetisi baru'}</button>}
+        </>)}
       </div>}
     </div>
   );

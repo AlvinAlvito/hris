@@ -1059,3 +1059,10 @@ td.r,th.r{text-align:right}
 .pk-panel li.on{background:var(--sky-soft)}
 .pk-panel li.pk-kosong{display:block;cursor:default;color:var(--muted);font-size:13px}
 .pk-panel li.pk-kosong:hover{background:none}
+.pk-baru{display:flex;align-items:center;gap:8px;width:100%;padding:11px 14px;border:0;border-top:1px solid var(--line);background:var(--surface-2);color:var(--primary);font:600 13.5px var(--font);cursor:pointer;text-align:left}
+.pk-baru:hover{background:var(--sky-soft)}.pk-baru .ik{width:16px;height:16px;flex:none}
+.pk-tambah{padding:12px 14px 14px}
+.pk-tambah>b{display:block;font-size:14px;color:var(--ink);margin-bottom:2px}
+.pk-tambah label{margin-top:10px}
+.pk-tambah .seg{margin:4px 0 0}
+.pk-tambah-aksi{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}.pk-tambah-aksi .btn{width:auto}

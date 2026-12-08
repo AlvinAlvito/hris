@@ -120,6 +120,23 @@ async function kompetisiFins(): Promise<{ data: PilihanKompetisi[]; dariFins: bo
 
 /* ======================= aksi karyawan ======================= */
 export const aksiKlaim: KumpulanAksi = {
+  /* karyawan menambah kompetisi yang belum ada; tersimpan di Data Kompetisi FINS lalu langsung bisa dipilih */
+  async klaim_kompetisi_tambah(m) {
+    const u = await need();
+    const nama = s(m, 'nama').replace(/\s+/g, ' ').trim().slice(0, 160), jenis = s(m, 'jenis'), tanggal = s(m, 'tanggal');
+    if (nama.length < 3) gagal('Tulis nama kompetisi (minimal 3 huruf)');
+    if (jenis !== 'online' && jenis !== 'offline') gagal('Pilih jenis kompetisi: online atau offline');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) gagal('Isi tanggal pelaksanaan');
+    if (!finsAktif()) gagal('Sambungan ke FINS belum aktif, kompetisi belum bisa ditambahkan');
+    let hasil: Baris;
+    try { hasil = await kirimKeFins('kompetisi.tambah', { nama, jenis, tanggal, oleh: u.nama }); }
+    catch (e) { gagal(e instanceof Error && !/fetch|abort|ECONN|FINS \d/i.test(e.message) ? e.message : 'Sistem keuangan sedang tidak bisa dihubungi. Coba lagi sebentar.'); }
+    cacheKompetisi = null;   // daftar berikutnya langsung memuat kompetisi baru
+    await logAksi(u.id, 'tambah_kompetisi', `${hasil.nama} (${hasil.jenis}, ${hasil.tanggal})${hasil.sudahAda ? ' — sudah ada di FINS' : ''}`);
+    const pk = await kompetisiFins();
+    return { kompetisi: String(hasil.nama), sudahAda: !!hasil.sudahAda, kompetisiPilihan: pk.data,
+      pesan: hasil.sudahAda ? `Kompetisi "${hasil.nama}" sudah ada, langsung dipilih` : `Kompetisi "${hasil.nama}" ditambahkan` };
+  },
   async klaim_saya(m) {
     const u = await need();
     const jenis = jenisSah(m);
