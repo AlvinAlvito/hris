@@ -187,7 +187,7 @@ function TabCuti({ v, set }: P) {
     <h3 style={{ marginTop: 0 }}><Ikon n="plane" />Cuti & dinas luar kota</h3>
     <div className="grid-3" style={{ gap: 12 }}>
       <Angka v={v} set={set} k="jatah_default" label="Jatah cuti tahunan default" satuan="hari" ket="Untuk karyawan baru; jatah per orang tetap bisa diubah di Edit Karyawan. Hak cuti aktif setelah 12 bulan kerja." />
-      <Angka v={v} set={set} k="dlk_kompensasi" label="Kompensasi dinas luar kota" rp satuan="/hari" ket="Dipakai di rekap Excel Dinas Luar Kota untuk Finance." />
+      <Angka v={v} set={set} k="dlk_kompensasi" label="Kompensasi dinas luar kota" rp satuan="/hari" ket="Dipakai di Laporan Dinas Luar Kota dan rekap Excel Finance." />
     </div>
   </>);
 }

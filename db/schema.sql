@@ -1132,29 +1132,33 @@ INSERT IGNORE INTO komponen_gaji (kode,nama,jenis,hitung,kena_pajak,masuk_bpjs,u
   ('PKOP','Iuran Koperasi','potongan','bulanan',0,0,90);
 
 -- libur nasional & cuti bersama 2026 (SKB 3 Menteri) — tambahkan tahun berikutnya di menu Kalender
-INSERT IGNORE INTO hari_libur (tanggal,nama,jenis) VALUES
-  ('2026-01-01','Tahun Baru 2026 Masehi','nasional'),
-  ('2026-01-16','Isra Mikraj Nabi Muhammad SAW','nasional'),
-  ('2026-02-16','Cuti Bersama Tahun Baru Imlek','cuti_bersama'),
-  ('2026-02-17','Tahun Baru Imlek 2577 Kongzili','nasional'),
-  ('2026-03-18','Cuti Bersama Hari Suci Nyepi','cuti_bersama'),
-  ('2026-03-19','Hari Suci Nyepi (Tahun Baru Saka 1948)','nasional'),
-  ('2026-03-20','Cuti Bersama Idulfitri 1447 H','cuti_bersama'),
-  ('2026-03-21','Idulfitri 1447 Hijriah','nasional'),
-  ('2026-03-22','Idulfitri 1447 Hijriah','nasional'),
-  ('2026-03-23','Cuti Bersama Idulfitri 1447 H','cuti_bersama'),
-  ('2026-03-24','Cuti Bersama Idulfitri 1447 H','cuti_bersama'),
-  ('2026-04-03','Wafat Yesus Kristus','nasional'),
-  ('2026-04-05','Kebangkitan Yesus Kristus (Paskah)','nasional'),
-  ('2026-05-01','Hari Buruh Internasional','nasional'),
-  ('2026-05-14','Kenaikan Yesus Kristus','nasional'),
-  ('2026-05-15','Cuti Bersama Kenaikan Yesus Kristus','cuti_bersama'),
-  ('2026-05-27','Iduladha 1447 Hijriah','nasional'),
-  ('2026-05-28','Cuti Bersama Iduladha 1447 H','cuti_bersama'),
-  ('2026-05-31','Hari Raya Waisak 2570 BE','nasional'),
-  ('2026-06-01','Hari Lahir Pancasila','nasional'),
-  ('2026-06-16','1 Muharam Tahun Baru Islam 1448 H','nasional'),
-  ('2026-08-17','Proklamasi Kemerdekaan RI','nasional'),
-  ('2026-08-25','Maulid Nabi Muhammad SAW','nasional'),
-  ('2026-12-24','Cuti Bersama Natal','cuti_bersama'),
-  ('2026-12-25','Kelahiran Yesus Kristus (Natal)','nasional');
+-- Hanya diisi bila tahun 2026 belum punya data libur sama sekali (instalasi baru). Dengan begitu libur yang dihapus HC
+-- di menu Kalender tidak muncul lagi setiap kali migrasi dijalankan saat deploy (laporan HRD 9 Des 2026).
+INSERT IGNORE INTO hari_libur (tanggal,nama,jenis)
+SELECT * FROM (
+  SELECT '2026-01-01' tanggal, 'Tahun Baru 2026 Masehi' nama, 'nasional' jenis
+  UNION ALL SELECT '2026-01-16','Isra Mikraj Nabi Muhammad SAW','nasional'
+  UNION ALL SELECT '2026-02-16','Cuti Bersama Tahun Baru Imlek','cuti_bersama'
+  UNION ALL SELECT '2026-02-17','Tahun Baru Imlek 2577 Kongzili','nasional'
+  UNION ALL SELECT '2026-03-18','Cuti Bersama Hari Suci Nyepi','cuti_bersama'
+  UNION ALL SELECT '2026-03-19','Hari Suci Nyepi (Tahun Baru Saka 1948)','nasional'
+  UNION ALL SELECT '2026-03-20','Cuti Bersama Idulfitri 1447 H','cuti_bersama'
+  UNION ALL SELECT '2026-03-21','Idulfitri 1447 Hijriah','nasional'
+  UNION ALL SELECT '2026-03-22','Idulfitri 1447 Hijriah','nasional'
+  UNION ALL SELECT '2026-03-23','Cuti Bersama Idulfitri 1447 H','cuti_bersama'
+  UNION ALL SELECT '2026-03-24','Cuti Bersama Idulfitri 1447 H','cuti_bersama'
+  UNION ALL SELECT '2026-04-03','Wafat Yesus Kristus','nasional'
+  UNION ALL SELECT '2026-04-05','Kebangkitan Yesus Kristus (Paskah)','nasional'
+  UNION ALL SELECT '2026-05-01','Hari Buruh Internasional','nasional'
+  UNION ALL SELECT '2026-05-14','Kenaikan Yesus Kristus','nasional'
+  UNION ALL SELECT '2026-05-15','Cuti Bersama Kenaikan Yesus Kristus','cuti_bersama'
+  UNION ALL SELECT '2026-05-27','Iduladha 1447 Hijriah','nasional'
+  UNION ALL SELECT '2026-05-28','Cuti Bersama Iduladha 1447 H','cuti_bersama'
+  UNION ALL SELECT '2026-05-31','Hari Raya Waisak 2570 BE','nasional'
+  UNION ALL SELECT '2026-06-01','Hari Lahir Pancasila','nasional'
+  UNION ALL SELECT '2026-06-16','1 Muharam Tahun Baru Islam 1448 H','nasional'
+  UNION ALL SELECT '2026-08-17','Proklamasi Kemerdekaan RI','nasional'
+  UNION ALL SELECT '2026-08-25','Maulid Nabi Muhammad SAW','nasional'
+  UNION ALL SELECT '2026-12-24','Cuti Bersama Natal','cuti_bersama'
+  UNION ALL SELECT '2026-12-25','Kelahiran Yesus Kristus (Natal)','nasional'
+) bawaan WHERE NOT EXISTS (SELECT 1 FROM hari_libur WHERE tanggal BETWEEN '2026-01-01' AND '2026-12-31');
