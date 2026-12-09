@@ -109,14 +109,16 @@ export async function unduhRekapDlk(d: Data) {
   for (let r = 3; r <= 4; r++) for (let c = 2; c <= 13; c++) gaya(ws.getCell(r, c), { isi: KUNING, tebal: true, bungkus: true });
   ws.getRow(3).height = 24; ws.getRow(4).height = 40.5;
   // kompensasi per hari: satu sel yang dirujuk semua baris, agar HC cukup mengubah satu angka
-  let r = 5; const totalSel: [string, string][] = [];
+  let r = 5; const totalSel: [string, string][] = [], mingguPerBaris: Record<number, number> = {};
   d.orang.forEach((o: Data, i: number) => {
     const awal = r;
     for (const p of o.perjalanan) {
       const row = ws.getRow(r);
       row.getCell(6).value = tglExcel(p.berangkat); row.getCell(7).value = tglExcel(p.kembali);
       row.getCell(8).value = p.jumlahHari; row.getCell(9).value = p.ketHari; row.getCell(10).value = p.tujuan; row.getCell(11).value = '';
-      row.getCell(12).value = { formula: `H${r}*$D$${0}`, result: p.jumlahHari * (d.kompensasi ?? 25000) };   // diperbaiki setelah tabel selesai
+      // hari Minggu memakai tarif Minggu; rumus dirujuk ke sel tarif setelah tabel selesai
+      row.getCell(12).value = { formula: 'H0', result: (p.jumlahHari - (p.hariMinggu ?? 0)) * (d.kompensasi ?? 25000) + (p.hariMinggu ?? 0) * (d.kompensasiMinggu ?? 100000) };
+      mingguPerBaris[r] = p.hariMinggu ?? 0;
       for (let c = 2; c <= 13; c++) gaya(row.getCell(c), { rata: c === 10 ? 'left' : 'center', bungkus: c === 10 });
       row.getCell(6).numFmt = row.getCell(7).numFmt = 'd mmmm yyyy'; row.getCell(12).numFmt = RP;
       row.height = 27.75; r++;
@@ -136,12 +138,14 @@ export async function unduhRekapDlk(d: Data) {
   r += 3;
   const kSel = r;   // tabel kecil: kompensasi per hari + rekap per nama
   ws.getCell(kSel, 3).value = 'Kompensasi per hari'; ws.getCell(kSel, 4).value = d.kompensasi ?? 25000;
-  gaya(ws.getCell(kSel, 3), { isi: KUNING, tebal: true }); gaya(ws.getCell(kSel, 4), { fmt: RP, tebal: true });
+  ws.getCell(kSel + 1, 3).value = 'Kompensasi hari Minggu'; ws.getCell(kSel + 1, 4).value = d.kompensasiMinggu ?? 100000;
+  for (const rr of [kSel, kSel + 1]) { gaya(ws.getCell(rr, 3), { isi: KUNING, tebal: true }); gaya(ws.getCell(rr, 4), { fmt: RP, tebal: true }); }
   for (let rr = 5; rr <= akhirData; rr++) {
-    const c = ws.getCell(rr, 12);
-    if (c.value && typeof c.value === 'object' && 'formula' in c.value) c.value = { formula: `H${rr}*$D$${kSel}`, result: (c.value as any).result };
+    const c = ws.getCell(rr, 12), mg = mingguPerBaris[rr] ?? 0;
+    if (c.value && typeof c.value === 'object' && 'formula' in c.value)
+      c.value = { formula: mg ? `(H${rr}-${mg})*$D$${kSel}+${mg}*$D$${kSel + 1}` : `H${rr}*$D$${kSel}`, result: (c.value as any).result };
   }
-  r = kSel + 2;
+  r = kSel + 3;
   ws.getCell(r, 3).value = 'Keterangan'; ws.getCell(r, 4).value = 'Jumlah';
   gaya(ws.getCell(r, 3), { isi: KUNING, tebal: true }); gaya(ws.getCell(r, 4), { isi: KUNING, tebal: true });
   const awalRekap = r + 1;

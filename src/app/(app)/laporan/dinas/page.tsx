@@ -10,7 +10,7 @@ import { keExcelBanyak } from '@/lib/klien/excel';
 import { NAMA_HARI, rupiah, teksStatus, tglPendek, todayStr, waktuAjukan } from '@/lib/klien/format';
 
 type Data = Record<string, any>;
-type Hasil = HalamanData<Data> & { ringkas: { orang: number; hariDisetujui: number; hariMenunggu: number; hariDitolak: number; nilaiDisetujui: number; tarif: number } };
+type Hasil = HalamanData<Data> & { ringkas: { orang: number; hariDisetujui: number; hariMenunggu: number; hariDitolak: number; nilaiDisetujui: number; tarif: number; tarifMinggu: number } };
 const hari = (t: string) => NAMA_HARI[new Date(t + 'T00:00:00').getDay()];
 const JENIS_HARI: Record<string, [string, string]> = { biasa: ['Hari biasa', 'b-gray'], sabtu: ['Sabtu', 'b-purple'], minggu: ['Minggu', 'b-red'], libur: ['Libur nasional', 'b-red'] };
 const warna = (st: string) => (st === 'Disetujui' ? 'b-green' : /^Menunggu/.test(st) ? 'b-amber' : 'b-red');
@@ -65,7 +65,7 @@ export default function LaporanDinas() {
         <div className="stat"><div className="k">Karyawan dinas</div><div className="v">{list.ringkas.orang}</div></div>
         <div className="stat"><div className="k">Hari dinas disetujui</div><div className="v">{list.ringkas.hariDisetujui}</div></div>
         <div className="stat"><div className="k">Nilai DLK disetujui</div><div className="v">{rupiah(list.ringkas.nilaiDisetujui ?? 0)}</div>
-          <div className="tiny muted">{rupiah(list.ringkas.tarif ?? 0)} per hari</div></div>
+          <div className="tiny muted">{rupiah(list.ringkas.tarif ?? 0)}/hari · Minggu {rupiah(list.ringkas.tarifMinggu ?? 0)}/hari</div></div>
         <div className="stat"><div className="k">Menunggu persetujuan</div><div className="v">{list.ringkas.hariMenunggu} hari</div></div></div>}
       {!list ? <div className="skel" style={{ height: 120, marginTop: 12 }} /> : tampil.length ? (
         <div className="tblwrap"><table><thead><tr><th>NIK</th><th>Nama</th><th>Divisi</th><th className="r">Disetujui</th><th className="r">Nilai DLK</th><th className="r">Perjalanan</th><th className="r">Hari biasa</th><th className="r">Sabtu</th><th className="r">Minggu & libur</th><th className="r">Menunggu</th><th className="r">Ditolak</th><th /></tr></thead><tbody>

@@ -39,6 +39,7 @@ export const SPEK_ATURAN: Spek[] = [
   // cuti & dinas
   { k: 'jatah_default', label: 'Jatah cuti tahunan default (hari)', jenis: 'int', min: 0, max: 60, bawaan: 12 },
   { k: 'dlk_kompensasi', label: 'Kompensasi dinas luar kota per hari (Rp)', jenis: 'int', min: 0, max: 100000000, bawaan: 25000 },
+  { k: 'dlk_kompensasi_minggu', label: 'Kompensasi dinas luar kota hari Minggu per hari (Rp)', jenis: 'int', min: 0, max: 100000000, bawaan: 100000 },
   // BPJS & slip
   { k: 'bpjs_kes_p', label: 'BPJS Kesehatan perusahaan (%)', jenis: 'num', min: 0, max: 100, bawaan: 4 },
   { k: 'bpjs_kes_k', label: 'BPJS Kesehatan karyawan (%)', jenis: 'num', min: 0, max: 100, bawaan: 1 },

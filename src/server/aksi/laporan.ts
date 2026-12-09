@@ -17,11 +17,12 @@ async function tarifLembur(): Promise<TarifLembur> {
   for (const k of Object.keys(t) as (keyof TarifLembur)[]) { const x = await setg(k, ''); if (x !== '' && Number.isFinite(Number(x))) t[k] = Number(x); }
   return t;
 }
-/* kompensasi dinas luar kota per hari (Aturan & Kebijakan; bawaan Rp25.000) */
-async function tarifDlk(): Promise<number> {
-  const x = await setg('dlk_kompensasi', ''), n = Number(x);
-  return x !== '' && Number.isFinite(n) && n >= 0 ? n : 25000;
+/* kompensasi dinas luar kota per hari (Aturan & Kebijakan): bawaan Rp25.000, hari Minggu Rp100.000 (arahan HRD 9 Des 2026) */
+async function tarifDlk(): Promise<{ biasa: number; minggu: number }> {
+  const baca = async (k: string, d: number) => { const x = await setg(k, ''), n = Number(x); return x !== '' && Number.isFinite(n) && n >= 0 ? n : d; };
+  return { biasa: await baca('dlk_kompensasi', 25000), minggu: await baca('dlk_kompensasi_minggu', 100000) };
 }
+const nilaiHariDlk = (tgl: string, t: { biasa: number; minggu: number }) => (hariIso(tgl) === 7 ? t.minggu : t.biasa);
 const tanpaBatasLembur = async () => new Set((await q('SELECT user_id FROM gaji_karyawan WHERE lembur_tanpa_batas=1')).map((r) => Number(r.user_id)));
 
 /* periode rekap finance = periode gaji: (tanggal tutup + 1) bulan lalu – tanggal tutup bulan ini (bawaan 27–26, diatur di Aturan & Kebijakan) */
@@ -171,8 +172,8 @@ export const aksiLaporan: KumpulanAksi = {
     const args: unknown[] = [dari, sampai, ...(pg.cari ? Array(4).fill(polaCari(pg.cari)) : [])];
     const sumber = `FROM ketidakhadiran k JOIN users x ON x.id=k.user_id
       WHERE k.jenis='dlk' AND k.status<>'Dibatalkan' AND k.tanggal BETWEEN ? AND ?${cariSql}${sqlCakupan(tim, 'k.user_id')}`;
-    const ang = `COALESCE(SUM(k.status='Disetujui'),0) n_setuju, COALESCE(SUM(k.status IN ('Menunggu HR','Menunggu Rekomendasi')),0) n_tunggu,
-      COALESCE(SUM(k.status LIKE 'Ditolak%'),0) n_tolak`;
+    const ang = `COALESCE(SUM(k.status='Disetujui'),0) n_setuju, COALESCE(SUM(k.status='Disetujui' AND DAYOFWEEK(k.tanggal)=1),0) n_setuju_minggu,
+      COALESCE(SUM(k.status IN ('Menunggu HR','Menunggu Rekomendasi')),0) n_tunggu, COALESCE(SUM(k.status LIKE 'Ditolak%'),0) n_tolak`;
     const tot = await q1(`SELECT COUNT(DISTINCT k.user_id) orang, ${ang} ${sumber}`, args);
     const baris = await q(`SELECT k.user_id, x.nik, x.nama, x.dept, x.jabatan, ${ang} ${sumber} GROUP BY k.user_id ORDER BY n_setuju DESC, x.nama` + (m.all ? '' : ' LIMIT ? OFFSET ?'),
       m.all ? args : [...args, pg.limit, pg.offset]);
@@ -183,12 +184,13 @@ export const aksiLaporan: KumpulanAksi = {
     const akhir: Record<number, { t: string; tujuan: string }> = {};
     // nilai DLK = hari disetujui × kompensasi per hari (Aturan & Kebijakan, sama dengan rekap Excel Finance)
     const tarif = await tarifDlk();
+    const nilaiDlk = (x: Baris) => (Number(x.n_setuju ?? 0) - Number(x.n_setuju_minggu ?? 0)) * tarif.biasa + Number(x.n_setuju_minggu ?? 0) * tarif.minggu;
     for (const r of await q(`SELECT k.user_id, k.tanggal, k.alasan, k.bukti_link, k.status, k.approver, k.created_at FROM ketidakhadiran k
       WHERE k.jenis='dlk' AND k.status<>'Dibatalkan' AND k.tanggal BETWEEN ? AND ? AND k.user_id IN (${ids}) ORDER BY k.user_id, k.tanggal, k.id`, [dari, sampai])) {
       const libur = await liburResmi(r.tanggal), h = hariIso(r.tanggal);
       const jenisHari = libur ? 'libur' : h === 7 ? 'minggu' : h === 6 ? 'sabtu' : 'biasa', a = abs.get(r.user_id + '|' + r.tanggal);
       (detail[r.user_id] ??= []).push({ tanggal: r.tanggal, jenisHari, namaLibur: libur?.nama ?? '', tujuan: r.alasan, buktiLink: r.bukti_link ?? '', status: r.status,
-        approver: r.approver, diajukan: r.created_at, masuk: a?.in_time ? String(a.in_time).slice(0, 5) : '', pulang: a?.out_time ? String(a.out_time).slice(0, 5) : '', nilai: tarif });
+        approver: r.approver, diajukan: r.created_at, masuk: a?.in_time ? String(a.in_time).slice(0, 5) : '', pulang: a?.out_time ? String(a.out_time).slice(0, 5) : '', nilai: nilaiHariDlk(String(r.tanggal), tarif) });
       if (r.status !== 'Disetujui') continue;
       const o = (per[r.user_id] ??= {}); o[jenisHari] = (o[jenisHari] ?? 0) + 1;
       const tujuan = String(r.alasan ?? '').trim().toLowerCase(), sblm = akhir[r.user_id];
@@ -196,12 +198,12 @@ export const aksiLaporan: KumpulanAksi = {
       akhir[r.user_id] = { t: r.tanggal, tujuan };
     }
     const items = baris.map((x) => ({ userId: x.user_id, nik: x.nik, nama: x.nama, divisi: x.dept, jabatan: x.jabatan,
-      hariDisetujui: Number(x.n_setuju), nilaiDisetujui: Number(x.n_setuju) * tarif, perjalanan: perjalanan[x.user_id] ?? 0, hariPerJenis: { biasa: 0, sabtu: 0, minggu: 0, libur: 0, ...per[x.user_id] },
+      hariDisetujui: Number(x.n_setuju), nilaiDisetujui: nilaiDlk(x), perjalanan: perjalanan[x.user_id] ?? 0, hariPerJenis: { biasa: 0, sabtu: 0, minggu: 0, libur: 0, ...per[x.user_id] },
       hariMenunggu: Number(x.n_tunggu), hariDitolak: Number(x.n_tolak), rincian: (detail[x.user_id] ?? []).reverse() }));
     if (m.all) return items;
     return { ...hasilHalaman(items, Number(tot?.orang ?? 0), pg.page),
       ringkas: { orang: Number(tot?.orang ?? 0), hariDisetujui: Number(tot?.n_setuju ?? 0), hariMenunggu: Number(tot?.n_tunggu ?? 0), hariDitolak: Number(tot?.n_tolak ?? 0),
-        nilaiDisetujui: Number(tot?.n_setuju ?? 0) * tarif, tarif } };
+        nilaiDisetujui: nilaiDlk(tot ?? {}), tarif: tarif.biasa, tarifMinggu: tarif.minggu } };
   },
 
   /* Rekap keterlambatan untuk finance: periode absensi 27 bulan lalu – 26 bulan ini.
@@ -268,10 +270,11 @@ export const aksiLaporan: KumpulanAksi = {
     for (const o of orang.values()) for (const p of o.perjalanan) {
       const jenis = [];
       for (const t of p.hari) { const lb = await liburResmi(t); jenis.push(lb ? 'libur' : hariIso(t) === 7 ? 'minggu' : hariIso(t) === 6 ? 'sabtu' : 'biasa'); }
-      p.jumlahHari = p.hari.length;
+      p.jumlahHari = p.hari.length; p.hariMinggu = p.hari.filter((t: string) => hariIso(t) === 7).length;
       p.ketHari = jenis.every((j) => j === 'biasa') ? 'Hari kerja' : [...new Set(jenis.map((j) => ({ biasa: 'Hari kerja', sabtu: 'Sabtu', minggu: 'Minggu', libur: 'Libur nasional' } as Record<string, string>)[j]))].join(' + ');
     }
-    return { periode, dari, sampai, kompensasi: await tarifDlk(), orang: [...orang.values()] };
+    const t = await tarifDlk();
+    return { periode, dari, sampai, kompensasi: t.biasa, kompensasiMinggu: t.minggu, orang: [...orang.values()] };
   },
 
   /* Rekap kehadiran untuk finance: kode per hari mengikuti rekap manual HC.

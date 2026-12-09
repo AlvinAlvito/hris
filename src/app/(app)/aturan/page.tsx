@@ -12,7 +12,7 @@ const TAB: [string, string, string, string[]][] = [
   ['absen', 'fingerprint', 'Absensi & Jam Kerja', ['toleransi', 'tanggal_mulai_hris', 'libur_nasional_aktif', 'batas_jam_terbuka', 'wajib_foto', 'titik_awal_oleh_admin', 'min_jarak_default', 'rekomendasi_atasan']],
   ['potong', 'receipt', 'Potongan Gaji', ['periode_tutup', 'telat_bebas_menit', 'telat_blok_menit', 'telat_denda', 'potong_izin_persen', 'potong_alpa_persen', 'potong_sakit_persen', 'potong_batas_tkeh']],
   ['lembur', 'alarm-clock', 'Lembur', ['lembur_jam_pertama', 'lembur_jam_berikut', 'lembur_minggu', 'lembur_event_onsite', 'lembur_event_rumah', 'lembur_maks_jam', 'lembur_min_menit']],
-  ['cuti', 'plane', 'Cuti & Dinas', ['jatah_default', 'dlk_kompensasi']],
+  ['cuti', 'plane', 'Cuti & Dinas', ['jatah_default', 'dlk_kompensasi', 'dlk_kompensasi_minggu']],
   ['bpjs', 'shield-check', 'BPJS & Slip', ['bpjs_kes_p', 'bpjs_kes_k', 'bpjs_kes_batas', 'jht_p', 'jht_k', 'jkk', 'jkm', 'jp_p', 'jp_k', 'jp_batas', 'bpjs_npp', 'bpjs_kes_kode', 'slip_catatan']],
 ];
 const HARI = ['', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
@@ -187,7 +187,8 @@ function TabCuti({ v, set }: P) {
     <h3 style={{ marginTop: 0 }}><Ikon n="plane" />Cuti & dinas luar kota</h3>
     <div className="grid-3" style={{ gap: 12 }}>
       <Angka v={v} set={set} k="jatah_default" label="Jatah cuti tahunan default" satuan="hari" ket="Untuk karyawan baru; jatah per orang tetap bisa diubah di Edit Karyawan. Hak cuti aktif setelah 12 bulan kerja." />
-      <Angka v={v} set={set} k="dlk_kompensasi" label="Kompensasi dinas luar kota" rp satuan="/hari" ket="Dipakai di Laporan Dinas Luar Kota dan rekap Excel Finance." />
+      <Angka v={v} set={set} k="dlk_kompensasi" label="Kompensasi dinas luar kota" rp satuan="/hari" ket="Senin–Sabtu & tanggal merah. Dipakai di Laporan Dinas Luar Kota dan rekap Excel Finance." />
+      <Angka v={v} set={set} k="dlk_kompensasi_minggu" label="Kompensasi dinas luar kota hari Minggu" rp satuan="/hari" ket="Khusus hari dinas yang jatuh pada hari Minggu." />
     </div>
   </>);
 }
