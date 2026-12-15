@@ -6,6 +6,7 @@ import { useAplikasi } from './Aplikasi';
 import { Ikon } from './Ikon';
 import { api } from '@/lib/klien/api';
 import { rupiah, tglPendek, waktuAjukan } from '@/lib/klien/format';
+import { cekLampiran, siapkanLampiran } from '@/lib/klien/berkas';
 
 type Jenis = 'refund' | 'cashback';
 type Data = Record<string, any>;
@@ -18,9 +19,7 @@ const JUDUL: Record<Jenis, { menu: string; ikon: string; penerima: string; ket: 
 };
 const WARNA: Record<string, string> = { draf: 'b-gray', dikirim: 'b-blue', verifikasi: 'b-blue', revisi: 'b-purple', direktur: 'b-amber', pencairan: 'b-blue', selesai: 'b-green', ditolak: 'b-red', batal: 'b-gray' };
 const LANGKAH: [string, string[]][] = [['Diajukan', ['dikirim']], ['Verifikasi', ['verifikasi', 'revisi', 'direktur']], ['Transfer', ['pencairan']], ['Selesai', ['selesai']]];
-const bacaBerkas = (f: File) => new Promise<string>((ok, gagal) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => gagal(new Error('Gagal membaca berkas')); r.readAsDataURL(f); });
 const angka = (t: unknown) => Number(String(t ?? '').replace(/[^\d]/g, '')) || 0;
-const MAKS = 5 * 1024 * 1024;
 
 function BilahTutup({ judul }: { judul: string }) {
   const { tutupSheet } = useAplikasi();
@@ -134,22 +133,39 @@ function FormKlaim({ jenis, data, lama, selesai }: { jenis: Jenis; data: Data; l
     potongan: lama?.potongan ? String(lama.potongan) : '', nominal: lama?.nominal ? String(lama.nominal) : '', metode: lama?.metode ?? 'transfer',
     bankNama: lama?.bank.nama ?? '', bankRekening: lama?.bank.rekening ?? '', bankAtasNama: lama?.bank.atasNama ?? '',
   });
-  const [acc, setAcc] = useState<File[]>([]), [bukti, setBukti] = useState<File[]>([]), [hapus, setHapus] = useState<number[]>([]), [kirim, setKirim] = useState(false);
+  const [acc, setAcc] = useState<File[]>([]), [bukti, setBukti] = useState<File[]>([]), [hapus, setHapus] = useState<number[]>([]), [kirim, setKirim] = useState(false), [unggah, setUnggah] = useState('');
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((x) => ({ ...x, [k]: e.target.value }));
   const total = cb && angka(v.jumlahPeserta) && angka(v.potongan) ? angka(v.jumlahPeserta) * angka(v.potongan) : angka(v.nominal);
   const lampLama = (j: string) => (lama?.lampiran ?? []).filter((x: Data) => x.jenis === j && !hapus.includes(x.id));
   const pilih = (fs: FileList | null, setter: (f: (x: File[]) => File[]) => void) => {
-    const ok = [...(fs ?? [])].filter((f) => { if (f.size > MAKS) { toast(`${f.name} lebih dari 5 MB`, true); return false; } return true; });
+    // foto kamera besar tetap diterima (dikecilkan otomatis saat dikirim); PDF maks. 5 MB
+    const ok = [...(fs ?? [])].filter((f) => { const g = cekLampiran(f); if (g) { toast(g, true); return false; } return true; });
     setter((x) => [...x, ...ok].slice(0, 5));
   };
+  // cek isian wajib di HP dulu, supaya pesan muncul seketika (tidak menunggu foto terunggah)
+  const kurang = (): string => {
+    if (!v.kompetisi.trim()) return 'Pilih kompetisi';
+    if (cb && v.sekolah.trim().length < 2) return 'Isi nama sekolah';
+    if (v.penerimaNama.trim().length < 2) return cb ? 'Isi nama penerima cashback' : 'Isi nama pemohon refund';
+    if (v.penerimaHp.replace(/[^\d]/g, '').length < 8) return cb ? 'Isi nomor HP penerima (min. 8 angka)' : 'Isi nomor WA pemohon (min. 8 angka)';
+    if (!cb && v.alasan.trim().length < 5) return 'Tuliskan alasan refund (minimal 5 huruf)';
+    if (total <= 0) return cb ? 'Isi jumlah peserta & potongan per peserta (atau total cashback)' : 'Isi nominal refund';
+    if (v.metode === 'transfer' && (!v.bankNama.trim() || v.bankRekening.replace(/[^\d]/g, '').length < 5 || v.bankAtasNama.trim().length < 2)) return 'Lengkapi nama bank, nomor rekening, dan nama pemilik rekening';
+    if (!bukti.length && !lampLama('bukti').length) return cb ? 'Lampirkan bukti pendukung' : 'Lampirkan bukti foto pengajuan refund (foto chat WA)';
+    return '';
+  };
   const simpan = async (aksi: 'draf' | 'kirim') => {
+    const k = aksi === 'kirim' ? kurang() : '';
+    if (k) { toast(k, true); return; }
     setKirim(true);
     try {
-      const lampiranBaru = [...await Promise.all(acc.map(async (f) => ({ jenis: 'acc', nama: f.name, data: await bacaBerkas(f) }))),
-        ...await Promise.all(bukti.map(async (f) => ({ jenis: 'bukti', nama: f.name, data: await bacaBerkas(f) })))];
+      const lampiranBaru = [...await Promise.all(acc.map(async (f) => ({ jenis: 'acc', ...await siapkanLampiran(f) }))),
+        ...await Promise.all(bukti.map(async (f) => ({ jenis: 'bukti', ...await siapkanLampiran(f) })))];
+      const mb = lampiranBaru.reduce((t, l) => t + l.data.length, 0) / 1048576;
+      setUnggah(mb >= 0.3 ? `lampiran ${mb.toFixed(1).replace('.', ',')} MB` : '');
       const r = await api<{ pesan: string }>('klaim_simpan', { jenis, id: lama?.id ?? 0, aksi, ...v, nominal: total, lampiranBaru, hapusLampiran: hapus });
       toast(r.pesan); tutupSheet(); selesai();
-    } catch (e) { galat(e); setKirim(false); }
+    } catch (e) { galat(e); setKirim(false); setUnggah(''); }
   };
   const rekPilihan: Rek[] = (data.rekeningLain ?? []).filter((r: Rek) => r.rekening);
   const Unggah = ({ label, ket, files, setFiles, jenisLamp }: { label: string; ket: string; files: File[]; setFiles: (f: (x: File[]) => File[]) => void; jenisLamp: string }) => (<>
@@ -194,12 +210,13 @@ function FormKlaim({ jenis, data, lama, selesai }: { jenis: Jenis; data: Data; l
         <label>Nama pemilik rekening</label><input value={v.bankAtasNama} onChange={set('bankAtasNama')} placeholder="sesuai buku tabungan" />
       </>)}
     </div>
-    {!cb && <Unggah label="Surat ACC SPV / Manager divisi *" ket="foto / PDF, maks. 5 MB" files={acc} setFiles={setAcc} jenisLamp="acc" />}
-    <Unggah label={cb ? 'Bukti pendukung *' : 'Bukti foto pengaju refund (foto chat WA) *'} ket={cb ? 'mis. rekap peserta, chat, surat sekolah — foto / PDF' : 'foto / PDF, maks. 5 MB'} files={bukti} setFiles={setBukti} jenisLamp="bukti" />
+    {!cb && <Unggah label="Surat ACC SPV / Manager divisi" ket="opsional · foto / PDF" files={acc} setFiles={setAcc} jenisLamp="acc" />}
+    <Unggah label={cb ? 'Bukti pendukung *' : 'Bukti foto pengaju refund (foto chat WA) *'} ket={cb ? 'mis. rekap peserta, chat, surat sekolah — foto / PDF' : 'foto / PDF'} files={bukti} setFiles={setBukti} jenisLamp="bukti" />
+    <div className="tiny muted" style={{ marginTop: 4 }}>Foto langsung dari kamera boleh; ukurannya dikecilkan otomatis. PDF maks. 5 MB.</div>
     <div className="note tiny" style={{ marginTop: 10 }}>Pengajuan langsung dikirim ke <b>Finance</b>. Setelah Finance {v.metode === 'tunai' ? 'mencatat penyerahan tunai' : 'mentransfer'}, buktinya muncul di halaman ini dan status menjadi <b>Selesai</b>.</div>
     <div className="row" style={{ marginTop: 12 }}>
       <button className="btn ghost" disabled={kirim} onClick={() => simpan('draf')}><Ikon n="check" />Simpan draf</button>
-      <button className="btn" disabled={kirim || !data.finsAktif} onClick={() => simpan('kirim')}>{kirim ? <><span className="spin" /> Mengirim…</> : <><Ikon n="send" />Kirim ke Finance</>}</button>
+      <button className="btn" disabled={kirim || !data.finsAktif} onClick={() => simpan('kirim')}>{kirim ? <><span className="spin" /> {unggah ? `Mengunggah ${unggah}…` : 'Mengirim…'}</> : <><Ikon n="send" />Kirim ke Finance</>}</button>
     </div>
     <button type="button" className="btn ghost" style={{ marginTop: 8 }} onClick={tutupSheet}>Tutup</button>
   </>);

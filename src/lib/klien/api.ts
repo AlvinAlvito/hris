@@ -13,9 +13,13 @@ const ubahSibuk = (d: number) => { sibuk = Math.max(0, sibuk + d); pendengarSibu
 
 export async function api<T = any>(aksi: string, data: Record<string, unknown> = {}, diam = false): Promise<T> {
   if (!diam) ubahSibuk(1);
+  const isi = JSON.stringify(data);
+  // kiriman berlampiran (> 1 MB) diberi batas waktu agar tidak "macet" tanpa kabar di sinyal lemah
+  const henti = isi.length > 1024 * 1024 ? new AbortController() : null;
+  const waktu = henti ? setTimeout(() => henti.abort(), 150_000) : null;
   try {
     const r = await fetch('/api/' + aksi, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data), credentials: 'same-origin',
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: isi, credentials: 'same-origin', signal: henti?.signal,
     });
     let j: { ok: boolean; data?: T; error?: string };
     try { j = await r.json(); } catch { throw new GalatApi('Server tidak merespons dengan benar', r.status); }
@@ -24,8 +28,10 @@ export async function api<T = any>(aksi: string, data: Record<string, unknown> =
     return j.data as T;
   } catch (e) {
     if (e instanceof GalatApi) throw e;
+    if (henti?.signal.aborted) throw new GalatApi(`Lampiran (${(isi.length / 1048576).toFixed(1)} MB) belum terkirim setelah 2,5 menit. Sinyal terlalu lemah — coba lagi di sinyal yang lebih baik.`, 0);
     throw new GalatApi('Tidak dapat terhubung ke server. Periksa koneksi internet.', 0);
   } finally {
+    if (waktu) clearTimeout(waktu);
     if (!diam) ubahSibuk(-1);
   }
 }

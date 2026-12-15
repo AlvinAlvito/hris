@@ -5,6 +5,7 @@ import { useAplikasi } from '@/components/Aplikasi';
 import { Ikon } from '@/components/Ikon';
 import { api } from '@/lib/klien/api';
 import { rupiah, tglPendek, waktuAjukan } from '@/lib/klien/format';
+import { cekLampiran, siapkanLampiran } from '@/lib/klien/berkas';
 
 type Ringkas = { id: number; nomor: string; kebutuhan: string; divisi: string; total: number; status: string; statusLabel: string; pengaju: string; nik: string;
   cairNominal: number | null; cairTanggal: string | null; catatan: string; diajukan: string; untukSaya?: boolean };
@@ -25,9 +26,7 @@ function BilahTutup({ judul }: { judul: string }) {
   const { tutupSheet } = useAplikasi();
   return <div className="dn-bar"><b>{judul}</b><button type="button" className="btn ghost sm auto" onClick={tutupSheet} aria-label="Tutup"><Ikon n="x" />Tutup</button></div>;
 }
-const bacaBerkas = (f: File) => new Promise<string>((ok, gagal) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => gagal(new Error('Gagal membaca berkas')); r.readAsDataURL(f); });
 const angka = (t: string) => Number(String(t).replace(/[^\d]/g, '')) || 0;
-const MAKS = 5 * 1024 * 1024;
 
 export default function Dana() {
   const { galat, bukaSheet, muatInbox } = useAplikasi();
@@ -101,13 +100,31 @@ function FormDana({ data, lama, selesai }: { data: DataSaya; lama: Detail | null
   const rekPilihan = [data.profil.bank, ...data.rekeningLain].filter((r, i, a) => r.rekening && a.findIndex((x) => x.rekening === r.rekening) === i);
   const ubahBaris = (n: number, k: 'item' | 'qty' | 'satuan' | 'harga', val: string) => setRincian((x) => x.map((r, j) => (j === n ? { ...r, [k]: val } : r)));
   const pilihBerkas = (fs: FileList | null) => {
-    const ok = [...(fs ?? [])].filter((f) => { if (f.size > MAKS) { toast(`${f.name} lebih dari 5 MB`, true); return false; } return true; });
+    const ok = [...(fs ?? [])].filter((f) => { const g = cekLampiran(f); if (g) { toast(g, true); return false; } return true; });
     setBerkas((x) => [...x, ...ok].slice(0, 10));
   };
+  // cek isian wajib di HP dulu, supaya pesan muncul seketika (tidak menunggu foto terunggah)
+  const kurang = (): string => {
+    if (!v.divisi) return 'Pilih divisi';
+    if (v.namaKebutuhan.trim().length < 3) return 'Tulis nama kebutuhan (minimal 3 huruf)';
+    if (v.keterangan.trim().length < 5) return 'Jelaskan kegunaan pengajuan dana (minimal 5 huruf)';
+    const n = rincian.findIndex((r) => !r.item.trim() && (angka(r.harga) > 0 || r.satuan.trim()));
+    if (n >= 0) return `Isi nama barang / jasa di Item ${n + 1}`;
+    const isi = rincian.filter((r) => r.item.trim());
+    if (!isi.length || total <= 0) return 'Isi rincian pengajuan (item, jumlah, harga)';
+    const nol = rincian.findIndex((r) => r.item.trim() && (!(Number(r.qty.replace(',', '.')) > 0) || angka(r.harga) <= 0));
+    if (nol >= 0) return `Jumlah dan harga satuan Item ${nol + 1} harus lebih dari 0`;
+    if (v.linkRincian.trim() && !/^https?:\/\/\S+$/i.test(v.linkRincian.trim())) return 'Tautan rincian harus diawali https://';
+    if (!v.bankNama.trim() || v.bankRekening.replace(/[^\d]/g, '').length < 5 || v.bankAtasNama.trim().length < 2) return 'Lengkapi bank, nomor rekening, dan nama pemilik rekening';
+    if (!berkas.length && !lampLama.length) return 'Lampirkan bukti foto barang/jasa (foto, invoice, atau penawaran)';
+    return '';
+  };
   const simpan = async (aksi: 'draf' | 'kirim') => {
+    const k = aksi === 'kirim' ? kurang() : '';
+    if (k) { toast(k, true); return; }
     setKirim(true);
     try {
-      const lampiranBaru = await Promise.all(berkas.map(async (f) => ({ nama: f.name, data: await bacaBerkas(f) })));
+      const lampiranBaru = await Promise.all(berkas.map((f) => siapkanLampiran(f)));
       const r = await api<{ pesan: string }>('dana_simpan', { id: lama?.id ?? 0, aksi, ...v, lampiranBaru, hapusLampiran: hapus,
         rincian: rincian.map((x) => ({ item: x.item, qty: Number(x.qty.replace(',', '.')) || 0, satuan: x.satuan, harga: angka(x.harga) })) });
       toast(r.pesan); tutupSheet(); selesai();
@@ -149,7 +166,7 @@ function FormDana({ data, lama, selesai }: { data: DataSaya; lama: Detail | null
       <label>Nama bank</label><input value={v.bankNama} onChange={(e) => setV({ ...v, bankNama: e.target.value })} placeholder="mis. Mandiri, BSI, BCA" />
       <label>Nomor rekening</label><input inputMode="numeric" value={v.bankRekening} onChange={(e) => setV({ ...v, bankRekening: e.target.value })} placeholder="mis. 1060012345678" />
       <label>Nama pemilik rekening</label><input value={v.bankAtasNama} onChange={(e) => setV({ ...v, bankAtasNama: e.target.value })} placeholder="sesuai buku tabungan" /></div>
-    <label>Bukti foto barang / jasa * <span className="tiny muted">(foto, invoice, penawaran — JPG/PNG/PDF, maks. 5 MB, sampai 10 berkas)</span></label>
+    <label>Bukti foto barang / jasa * <span className="tiny muted">(foto, invoice, penawaran — foto kamera dikecilkan otomatis; PDF maks. 5 MB; sampai 10 berkas)</span></label>
     <label className="dn-unggah"><Ikon n="upload" /><span>Pilih berkas</span><input type="file" multiple hidden accept="image/*,application/pdf,.xlsx,.docx" onChange={(e) => { pilihBerkas(e.target.files); e.target.value = ''; }} /></label>
     <div className="dn-berkas">
       {lampLama.map((l) => <span key={l.id}><Ikon n="file-text" />{l.nama}<button type="button" onClick={() => setHapus((x) => [...x, l.id])} aria-label="Hapus"><Ikon n="x" /></button></span>)}
@@ -246,7 +263,7 @@ function FormLpj({ d, selesai }: { d: Detail; selesai: () => void }) {
   const simpan = async () => {
     setKirim(true);
     try {
-      const n = await Promise.all(nota.map(async (f) => ({ nama: f.name, data: await bacaBerkas(f) })));
+      const n = await Promise.all(nota.map((f) => siapkanLampiran(f)));
       const r = await api<{ pesan: string }>('dana_lpj', { id: d.id, item: item.map((x) => ({ item: x.item, nominal: angka(x.nominal) })), catatan, nota: n });
       toast(r.pesan); tutupSheet(); selesai();
     } catch (e) { galat(e); setKirim(false); }
@@ -261,8 +278,8 @@ function FormLpj({ d, selesai }: { d: Detail; selesai: () => void }) {
     <button type="button" className="btn ghost sm auto" style={{ marginTop: 8 }} onClick={() => setItem((a) => [...a, { item: '', nominal: '' }])}><Ikon n="plus" />Tambah item</button>
     <div className="kv" style={{ marginTop: 8 }}><span>Total realisasi</span><b>{rupiah(total)}</b></div>
     <div className="kv"><span>{cair - total >= 0 ? 'Sisa dana (dikembalikan ke Finance)' : 'Kekurangan'}</span><b>{rupiah(Math.abs(cair - total))}</b></div>
-    <label>Nota / kuitansi * <span className="tiny muted">(foto / PDF, maks. 5 MB per berkas)</span></label>
-    <input type="file" multiple accept="image/*,application/pdf" onChange={(e) => setNota([...(e.target.files ?? [])].filter((f) => f.size <= MAKS).slice(0, 15))} />
+    <label>Nota / kuitansi * <span className="tiny muted">(foto / PDF; foto dikecilkan otomatis, PDF maks. 5 MB)</span></label>
+    <input type="file" multiple accept="image/*,application/pdf" onChange={(e) => setNota([...(e.target.files ?? [])].filter((f) => { const g = cekLampiran(f); if (g) { toast(g, true); return false; } return true; }).slice(0, 15))} />
     <label>Catatan <span className="tiny muted">(opsional)</span></label><textarea rows={2} value={catatan} onChange={(e) => setCatatan(e.target.value)} />
     <button className="btn" style={{ marginTop: 12 }} disabled={kirim} onClick={simpan}>{kirim ? <><span className="spin" /> Mengirim…</> : <><Ikon n="send" />Kirim LPJ</>}</button>
     <button type="button" className="btn ghost" style={{ marginTop: 8 }} onClick={tutupSheet}>Tutup</button>

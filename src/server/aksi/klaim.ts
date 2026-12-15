@@ -210,8 +210,8 @@ export const aksiKlaim: KumpulanAksi = {
       // kompetisi wajib dari Data Kompetisi FINS (nama lama di pengajuan yang direvisi tetap boleh)
       const pk = await kompetisiFins();
       if (pk.dariFins && pk.data.length && data.kompetisi !== (lama?.kompetisi ?? '') && !pk.data.some((x) => x.nama.toLowerCase() === data.kompetisi.toLowerCase()))
-        gagal('Pilih kompetisi dari daftar. Bila belum ada, minta Finance menambahkannya di menu Data Kompetisi FINS.');
-      if (jenis === 'refund' && data.alasan.length < 5) gagal('Tuliskan alasan refund');
+        gagal('Pilih kompetisi dari daftar. Bila belum ada, ketik namanya lalu tekan "Tambah kompetisi".');
+      if (jenis === 'refund' && data.alasan.length < 5) gagal('Tuliskan alasan refund (minimal 5 huruf)');
       if (jenis === 'cashback' && data.sekolah.length < 2) gagal('Isi nama sekolah');
       if (nominal <= 0) gagal(jenis === 'refund' ? 'Isi nominal refund' : 'Isi jumlah peserta & potongan per peserta (atau total cashback)');
       if (metode === 'transfer' && (!data.bank_nama || data.bank_rekening.length < 5 || data.bank_atas_nama.length < 2)) gagal('Lengkapi nama bank, nomor rekening, dan nama pemilik rekening');
@@ -232,7 +232,7 @@ export const aksiKlaim: KumpulanAksi = {
       const n = async (j: string) => Number((await q1('SELECT COUNT(*) n FROM klaim_lampiran WHERE klaim_id=? AND jenis=?', [hasilId, j]))?.n ?? 0);
       if ((await n('acc')) + (await n('bukti')) > 10) gagal('Maksimal 10 lampiran');
       if (!kirim) { pesan = 'Draf disimpan'; return; }
-      if (jenis === 'refund' && !(await n('acc'))) gagal('Lampirkan surat ACC SPV / Manager divisi');
+      // surat ACC SPV / Manager tidak wajib (arahan 15 Des 2026)
       if (!(await n('bukti'))) gagal(jenis === 'refund' ? 'Lampirkan bukti foto pengajuan refund (foto chat WA)' : 'Lampirkan bukti pendukung (mis. rekap peserta / chat / surat sekolah)');
       const ulang = lama?.status === 'revisi';
       await exec("UPDATE klaim_pengajuan SET status='dikirim', diajukan_at=NOW() WHERE id=?", [hasilId]);
