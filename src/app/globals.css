@@ -1066,3 +1066,19 @@ td.r,th.r{text-align:right}
 .pk-tambah label{margin-top:10px}
 .pk-tambah .seg{margin:4px 0 0}
 .pk-tambah-aksi{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}.pk-tambah-aksi .btn{width:auto}
+
+/* tanda "sudah dibayar" lembur & DLK (Rincian laporan) */
+.tb-ringkas{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px}
+.tb-baris{display:flex;gap:10px;align-items:flex-start}
+.tb-baris.on{border-color:var(--primary);background:var(--primary-soft)}
+.tb-cek{display:flex;align-items:center;padding-top:2px;cursor:pointer}
+.tb-cek input{width:18px;height:18px;margin:0;accent-color:var(--primary)}
+.tb-isi{flex:1;min-width:0}
+.tb-lencana{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}
+.tb-lencana .badge{display:inline-flex;align-items:center;gap:4px}
+.tb-lencana .badge svg{width:13px;height:13px}
+.tb-aksi{position:sticky;bottom:-1px;z-index:2;margin-top:12px;padding:12px;border:1px solid var(--primary-line);border-radius:14px;background:var(--card);box-shadow:var(--shadow)}
+.tb-aksi .tb-periode{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.tb-aksi .tb-periode label{margin:0}
+.tb-aksi .tb-periode input{width:auto;min-width:170px}
+.lap-bayar{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}

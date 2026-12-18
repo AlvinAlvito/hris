@@ -92,7 +92,17 @@ export default function Absensi() {
       dlk: ['lap_dlk_finance', unduhRekapDlk, {}], hadir: ['lap_hadir_finance', unduhRekapHadir, {}] };
     const [aksi, buat, ext] = peta[jenisFin];
     setUnduhFin(true);
-    api<Record<string, any>>(aksi, { periode, ...ext }).then(buat).catch(galat).finally(() => setUnduhFin(false));
+    api<Record<string, any>>(aksi, { periode, ...ext }).then(async (d) => {
+      await buat(d);
+      // lembur & DLK: tawarkan tanda "sudah direkap & dibayar" agar tidak terbayar dua kali di rekap bulan lain
+      const n = Number(d.belumDitandai ?? 0), nama = jenisFin === 'lembur' ? 'lembur' : 'hari DLK';
+      if ((jenisFin === 'lembur' || jenisFin === 'dlk') && n > 0 && await yakin(`Tandai ${n} ${nama} di rekap ini sudah direkap & dibayar?`,
+        `Periode ${NAMA_BULAN[bl - 1]} ${th}. Di Laporan ${jenisFin === 'lembur' ? 'Lembur' : 'Dinas Luar Kota'} akan tampil "Dibayar", dan bila terambil lagi di rekap bulan lain tidak dihitung dua kali. Bisa dibatalkan lewat tombol Rincian di laporan.`,
+        { ya: 'Tandai dibayar' })) {
+        const r = await api<{ pesan: string }>('lap_tandai_bayar_rekap', { jenis: jenisFin, periode, dasar: dasarLembur });
+        toast(r.pesan);
+      }
+    }).catch(galat).finally(() => setUnduhFin(false));
   };
   const eksporRekap = () => api<Data[]>('adm_rekap', { bulan: bl, tahun: th, cabangId: cab }).then((rows) => keExcel(rows.map((r) => ({
     NIK: r.nik, Nama: r.nama, 'Lokasi Kerja': r.cabang || '', Divisi: r.dept, Jabatan: r.jabatan, Peran: labelRole(r.peran), 'Pola Jam': r.polaJam,

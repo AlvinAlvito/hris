@@ -1,6 +1,6 @@
 /* Excel rekap finance (Overtime, DLK, Present) meniru format rekap manual HC.
    Periode 27 bulan lalu – 26 bulan ini. Angka uang memakai rumus Excel agar HC tetap bisa menyesuaikan seperti di sheet manual. */
-import { NAMA_BULAN, NAMA_HARI } from './format';
+import { NAMA_BULAN, NAMA_HARI, periodeTeks } from './format';
 import { LABEL_GOLONGAN, LABEL_LOKASI, rumusExcelLembur, TARIF_LEMBUR_BAWAAN, type GolonganLembur, type TarifLembur } from '../lembur';
 
 type Data = Record<string, any>;
@@ -54,7 +54,8 @@ export async function unduhRekapLembur(d: Data) {
     const g = (l.golongan ?? 'biasa') as GolonganLembur;
     return LABEL_GOLONGAN[g] + (g === 'biasa' || g === 'minggu' ? (l.lokasi ? ' · ' + LABEL_LOKASI[l.lokasi] : '') : '') + (l.maksJam === null ? ' · tanpa batas jam' : '');
   };
-  const upah = (l: Data) => Number(l.upah ?? 0);
+  const lain = (l: Data) => !!l.dibayarPeriode && l.dibayarPeriode !== d.periode;   // sudah dibayar di rekap periode lain
+  const upah = (l: Data) => (lain(l) ? 0 : Number(l.upah ?? 0));
   const rumus = (r: number, l: Data) => rumusExcelLembur(`G${r}`, (l.golongan ?? 'biasa') as GolonganLembur, l.maksJam === undefined ? T.lembur_maks_jam : l.maksJam, T);
   let r = 5;
   for (const o of d.orang) {
@@ -68,9 +69,10 @@ export async function unduhRekapLembur(d: Data) {
       // MOD agar lembur yang lewat tengah malam (mis. 21:00–00:00) tidak negatif
       row.getCell(7).value = { formula: `MOD(F${r}-E${r},1)*24`, result: l.menit / 60 };
       row.getCell(8).value = tempat(l);
-      row.getCell(9).value = { formula: rumus(r, l), result: upah(l) };
-      row.getCell(11).value = l.alasan;
+      row.getCell(9).value = lain(l) ? 0 : { formula: rumus(r, l), result: upah(l) };
+      row.getCell(11).value = lain(l) ? `SUDAH DIBAYAR di rekap ${periodeTeks(l.dibayarPeriode)} — tidak dihitung lagi. ${l.alasan ?? ''}` : l.alasan;
       for (let c = 1; c <= 11; c++) gaya(row.getCell(c), { ukuran: 12, rata: c === 11 ? 'left' : 'center', bungkus: c === 11 });
+      if (lain(l)) for (const c of [3, 4, 5, 6, 7, 8, 9, 11]) gaya(row.getCell(c), { isi: 'FFE7E6E6', warna: MERAH, ukuran: 12, rata: c === 11 ? 'left' : 'center', bungkus: c === 11 });
       row.getCell(4).numFmt = 'dd/mm/yyyy'; row.getCell(5).numFmt = 'hh:mm'; row.getCell(6).numFmt = 'hh:mm';
       row.getCell(7).numFmt = '0.0'; row.getCell(9).numFmt = RP;
       r++;
@@ -90,7 +92,8 @@ export async function unduhRekapLembur(d: Data) {
   const rp = (n: number) => 'Rp' + n.toLocaleString('id-ID');
   ws.getCell(r, 1).value = `Catatan (lembur mulai 27 Nov 2026): Senin–Sabtu ${rp(T.lembur_jam_pertama)} jam pertama + ${rp(T.lembur_jam_berikut)} per jam berikutnya; Minggu lembur biasa ${rp(T.lembur_minggu)}/jam; `
     + `Minggu event online ${rp(T.lembur_event_onsite)}/jam di kantor, ${rp(T.lembur_event_rumah)}/jam di rumah; maksimal ${T.lembur_maks_jam} jam per lembur (driver tanpa batas).`;
-  ws.getCell(r + 1, 1).value = 'Tarif sama dengan perhitungan slip gaji di HRIS (diatur di Payroll → Tarif & Kebijakan).';
+  ws.getCell(r + 1, 1).value = 'Tarif sama dengan perhitungan slip gaji di HRIS (diatur di Payroll → Tarif & Kebijakan).'
+    + (d.orang.some((o: Data) => o.lembur.some(lain)) ? ' Baris abu-abu bertulisan merah sudah dibayar di rekap periode lain sehingga upahnya tidak dihitung lagi.' : '');
   ws.getCell(r, 1).font = ws.getCell(r + 1, 1).font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF595959' } };
   ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
   await unduh(wb, `rekap-lembur-${d.periode}.xlsx`);
@@ -154,6 +157,18 @@ export async function unduhRekapDlk(d: Data) {
   r += 2;
   ws.getCell(r, 3).value = 'Kolom Daerah Perjalanan Dinas belum dipisah di HRIS (tujuan & keperluan ada di kolom Keterangan).';
   ws.getCell(r, 3).font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF595959' } };
+  const lainDlk: Data[] = d.dibayarLain ?? [];
+  if (lainDlk.length) {
+    r += 2;
+    ws.getCell(r, 3).value = `Tidak dihitung — sudah dibayar di rekap periode lain (${lainDlk.length} hari):`;
+    ws.getCell(r, 3).font = { name: 'Calibri', size: 11, bold: true, color: { argb: MERAH } };
+    for (const x of lainDlk) {
+      r++;
+      ws.getCell(r, 3).value = x.nama; ws.getCell(r, 4).value = tglExcel(x.tanggal); ws.getCell(r, 4).numFmt = 'd mmmm yyyy';
+      ws.getCell(r, 5).value = `dibayar ${periodeTeks(x.periode)}`; ws.getCell(r, 6).value = x.tujuan;
+      for (const c of [3, 4, 5, 6]) ws.getCell(r, c).font = { name: 'Calibri', size: 10, color: { argb: MERAH } };
+    }
+  }
   if (!d.orang.length) ws.getCell(5, 3).value = 'Tidak ada perjalanan dinas disetujui pada periode ini.';
   ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
   await unduh(wb, `rekap-dlk-${d.periode}.xlsx`);

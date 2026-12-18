@@ -218,6 +218,9 @@ CREATE TABLE IF NOT EXISTS pengajuan (
   jadwal_sesudah VARCHAR(80) NOT NULL DEFAULT '',
   tgl_rekomendasi DATETIME NULL,
   tgl_putusan     DATETIME NULL,
+  dibayar_periode CHAR(7) NULL,               -- lembur / DLK: sudah direkap & dibayar di periode gaji ini (ditandai HC)
+  dibayar_at      DATETIME NULL,
+  dibayar_oleh    VARCHAR(150) NOT NULL DEFAULT '',
   created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX (user_id), INDEX (status), INDEX (tanggal), INDEX (jenis),
   CONSTRAINT fk_pengajuan_user  FOREIGN KEY (user_id)  REFERENCES users(id) ON DELETE CASCADE,
@@ -295,6 +298,9 @@ CREATE TABLE IF NOT EXISTS ketidakhadiran (
   catatan_hr    VARCHAR(1000) NOT NULL DEFAULT '',
   tgl_rekomendasi DATETIME NULL,
   tgl_putusan     DATETIME NULL,
+  dibayar_periode CHAR(7) NULL,               -- lembur / DLK: sudah direkap & dibayar di periode gaji ini (ditandai HC)
+  dibayar_at      DATETIME NULL,
+  dibayar_oleh    VARCHAR(150) NOT NULL DEFAULT '',
   created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX (user_id), INDEX (status), INDEX (tanggal), INDEX (jenis),
   CONSTRAINT fk_ket_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
