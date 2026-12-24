@@ -23,6 +23,7 @@ export const NAV: ItemNav[] = [
   { k: 'cashback', href: '/cashback', t: 'Pengajuan Cashback', ic: 'banknote', g: 'Saya', s: () => true, siap: true },
   { k: 'dash', href: '/dashboard', t: 'Dashboard', ic: 'layout-dashboard', g: 'Kelola', s: adm, siap: true },
   { k: 'ai', href: '/asisten', t: 'AI Asisten', ic: 'sparkles', g: 'Kelola', s: adm, siap: true },
+  { k: 'makan', href: '/makan-siang', t: 'Rekap Makan Siang', ic: 'utensils', g: 'Kelola', s: (m) => m.role === 'direktur', siap: true },
   { k: 'inbox', href: '/persetujuan', t: 'Persetujuan', ic: 'inbox', g: 'Kelola', s: penyetuju, cnt: 'total', siap: true },
   { k: 'abs', href: '/absensi', t: 'Rekap Absensi', ic: 'fingerprint', g: 'Waktu Kerja', s: penyetuju, siap: true },
   { k: 'cut', href: '/cuti', t: 'Cuti', ic: 'plane', g: 'Waktu Kerja', s: penyetuju, siap: true },

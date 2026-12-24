@@ -5,11 +5,11 @@ import {
   IdCard, Image, Inbox, Info, KeyRound, Landmark, Layers, LayoutDashboard, ListChecks, Lock, LogIn, LogOut, Mail, MapPin, Medal, Megaphone,
   Menu, MessageCircle, Monitor, Moon, Network, Palette, PartyPopper, Pencil, Phone, Plane, Plus, Printer, Receipt, Repeat, Rocket, Search, Send, Settings,
   ShieldCheck, SlidersHorizontal, Sparkles, Star, Sun, Timer, Trash2, TrendingUp, Trophy, Undo2, Upload, User, UserCheck, UserPlus, Users,
-  Wallet, X, Maximize, Copy, Target, Video, ClipboardList, Scale, Activity, RotateCcw, RotateCw, Minus, Map as IkonPeta, type LucideIcon,
+  Wallet, X, Maximize, Copy, Target, Video, ClipboardList, Scale, Activity, RotateCcw, RotateCw, Minus, Map as IkonPeta, Utensils, type LucideIcon,
 } from 'lucide-react';
 
 const IKON: Record<string, LucideIcon> = {
-  scale: Scale, activity: Activity, 'rotate-ccw': RotateCcw, 'rotate-cw': RotateCw, minus: Minus, map: IkonPeta,
+  scale: Scale, activity: Activity, 'rotate-ccw': RotateCcw, 'rotate-cw': RotateCw, minus: Minus, map: IkonPeta, utensils: Utensils,
   'alarm-clock': AlarmClock, bike: Bike, car: Car, 'chart-pie': ChartPie, 'check-check': CheckCheck, 'chevron-up': ChevronUp, 'git-branch': GitBranch, 'user-x': UserX,
   'arrow-left-right': ArrowLeftRight, atom: Atom, 'badge-check': BadgeCheck, banknote: Banknote, bell: Bell, briefcase: Briefcase,
   'building-2': Building2, cake: Cake, calculator: Calculator, calendar: Calendar, 'calendar-days': CalendarDays, camera: Camera,

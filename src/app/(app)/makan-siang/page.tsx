@@ -1,0 +1,116 @@
+'use client';
+/* Rekap Makan Siang (khusus Super Admin): daftar karyawan yang mendapat makan siang per hari.
+   Otomatis = absen masuk di kantor paling lambat pukul 10:00 dan tidak mengajukan pulang lebih awal; bisa ditambah / dihapus manual. */
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useAplikasi } from '@/components/Aplikasi';
+import { Ikon } from '@/components/Ikon';
+import { api } from '@/lib/klien/api';
+import { keExcel } from '@/lib/klien/excel';
+import { geserTgl, tglIndo, todayStr } from '@/lib/klien/format';
+
+type Baris = { userId: number; nama: string; nik: string; dept: string; jabatan: string; masuk: string; pulang: string; otomatis: boolean; dapat: boolean; alasan: string;
+  koreksi: { aksi: string; alasan: string; oleh: string; waktu: string } | null };
+type Data = { tanggal: string; batas: string; baris: Baris[]; karyawan: { id: number; nama: string; dept: string }[];
+  stat: { dapat: number; otomatis: number; tambah: number; hapus: number; tidak: number } };
+
+export default function MakanSiang() {
+  const { me, galat, toast, bukaSheet } = useAplikasi();
+  const [tgl, setTgl] = useState(todayStr());
+  const [d, setD] = useState<Data | null>(null);
+  const [lihat, setLihat] = useState<'dapat' | 'tidak' | 'semua'>('dapat');
+  const [cari, setCari] = useState('');
+  const muat = useCallback(() => { api<Data>('makan_hari', { tanggal: tgl }, true).then(setD).catch(galat); }, [tgl, galat]);
+  useEffect(() => { setD(null); muat(); }, [muat]);
+  const tampil = useMemo(() => (d?.baris ?? []).filter((b) => (lihat === 'semua' || (lihat === 'dapat') === b.dapat)
+    && (!cari || [b.nama, b.nik, b.dept, b.jabatan].some((v) => String(v).toLowerCase().includes(cari.toLowerCase())))), [d, lihat, cari]);
+  if (me && me.role !== 'direktur') return <div className="card"><div className="empty">Menu ini khusus Super Admin.</div></div>;
+
+  const koreksi = (b: { userId: number; nama: string }, aksi: 'tambah' | 'hapus') =>
+    bukaSheet(<FormKoreksi tanggal={tgl} aksi={aksi} orang={b} selesai={(pesan) => { toast(pesan); muat(); }} />);
+  const tambahOrang = () => d && bukaSheet(<PilihKaryawan tanggal={tgl} karyawan={d.karyawan} selesai={(pesan) => { toast(pesan); muat(); }} />);
+  const kembalikan = (b: Baris) => api<{ pesan: string }>('makan_reset', { tanggal: tgl, userId: b.userId }).then((r) => { toast(r.pesan); muat(); }).catch(galat);
+  const ekspor = () => d && keExcel(d.baris.filter((b) => b.dapat).map((b, n) => ({ No: n + 1, NIK: b.nik, Nama: b.nama, Divisi: b.dept, Jabatan: b.jabatan, 'Jam Masuk': b.masuk, 'Jam Pulang': b.pulang,
+    Keterangan: b.koreksi ? `Ditambah manual${b.koreksi.alasan ? ': ' + b.koreksi.alasan : ''}` : b.alasan })), 'Makan Siang', 'makan-siang-' + d.tanggal).catch(galat);
+
+  return (<>
+    <div className="card ms-atas">
+      <div className="ms-tgl">
+        <button className="btn ghost sm auto" onClick={() => setTgl((t) => geserTgl(t, -1))} aria-label="Hari sebelumnya"><Ikon n="chevron-left" /></button>
+        <input type="date" value={tgl} max={todayStr()} onChange={(e) => e.target.value && setTgl(e.target.value)} />
+        <button className="btn ghost sm auto" disabled={tgl >= todayStr()} onClick={() => setTgl((t) => geserTgl(t, 1))} aria-label="Hari berikutnya"><Ikon n="chevron-right" /></button>
+        {tgl !== todayStr() && <button className="btn ghost sm auto" onClick={() => setTgl(todayStr())}>Hari ini</button>}
+        <b className="ms-judul-tgl">{tglIndo(tgl)}</b>
+      </div>
+      <div className="ms-aksi">
+        <button className="btn sm auto" disabled={!d} onClick={tambahOrang}><Ikon n="plus" />Tambah orang</button>
+        <button className="btn ghost sm auto" disabled={!d?.stat.dapat} onClick={ekspor}><Ikon n="download" />Excel</button>
+      </div>
+    </div>
+    {!d ? <div className="card"><div className="skel" style={{ height: 260 }} /></div> : (<>
+      <div className="statgrid">
+        <div className="stat ms-utama"><span className="si"><Ikon n="utensils" /></span><div className="k">Dapat makan siang</div><div className="v">{d.stat.dapat}<small> porsi</small></div></div>
+        <div className="stat"><span className="si"><Ikon n="circle-check" /></span><div className="k">Otomatis (masuk ≤ {d.batas})</div><div className="v">{d.stat.otomatis}</div></div>
+        <div className="stat"><span className="si"><Ikon n="plus" /></span><div className="k">Ditambah manual</div><div className="v">{d.stat.tambah}</div></div>
+        <div className="stat"><span className="si"><Ikon n="trash-2" /></span><div className="k">Dihapus manual</div><div className="v">{d.stat.hapus}</div></div>
+        <div className="stat"><span className="si"><Ikon n="circle-x" /></span><div className="k">Absen tapi tidak dapat</div><div className="v">{d.stat.tidak}</div></div>
+      </div>
+      <div className="card">
+        <div className="ms-filter">
+          <div className="seg">{([['dapat', `Dapat (${d.stat.dapat})`], ['tidak', `Tidak dapat (${d.stat.tidak})`], ['semua', 'Semua']] as [typeof lihat, string][]).map(([k, t]) =>
+            <button key={k} className={lihat === k ? 'on' : ''} onClick={() => setLihat(k)}>{t}</button>)}</div>
+          <input placeholder="Cari nama, NIK, divisi…" value={cari} onChange={(e) => setCari(e.target.value)} />
+        </div>
+        <div className="tiny muted" style={{ margin: '8px 2px 10px' }}>Otomatis mendapat makan siang bila absen masuk di kantor paling lambat pukul {d.batas} dan tidak mengajukan pulang lebih awal
+          (WFH & dinas luar kota tidak dihitung). Gunakan tombol Tambah / Hapus untuk koreksi manual.</div>
+        {!tampil.length ? <div className="empty">{d.baris.length ? 'Tidak ada data pada filter ini.' : 'Belum ada yang absen masuk pada tanggal ini.'}</div> : (
+          <div className="tblwrap"><table className="ms-tabel"><thead><tr><th>#</th><th>Karyawan</th><th>Masuk</th><th>Pulang</th><th>Keterangan</th><th></th></tr></thead>
+            <tbody>{tampil.map((b, n) => (
+              <tr key={b.userId} className={b.dapat ? '' : 'ms-tidak'}>
+                <td className="muted">{n + 1}</td>
+                <td><b>{b.nama}</b><div className="tiny muted">{b.nik}{b.dept ? ' · ' + b.dept : ''}</div></td>
+                <td>{b.masuk || '—'}</td><td>{b.pulang || '—'}</td>
+                <td>{b.koreksi
+                  ? <><span className={'badge ' + (b.koreksi.aksi === 'tambah' ? 'b-blue' : 'b-red')}>{b.koreksi.aksi === 'tambah' ? 'Ditambah manual' : 'Dihapus manual'}</span>
+                    <div className="tiny muted">{b.koreksi.alasan ? b.koreksi.alasan + ' · ' : ''}oleh {b.koreksi.oleh}{!b.otomatis && b.koreksi.aksi === 'tambah' ? ` · aturan: ${b.alasan.toLowerCase()}` : ''}</div></>
+                  : <span className={'badge ' + (b.dapat ? 'b-green' : 'b-amber')}><Ikon n={b.dapat ? 'circle-check' : 'circle-x'} />{b.alasan}</span>}</td>
+                <td className="ms-tombol">
+                  {b.dapat ? <button className="btn ghost sm auto" onClick={() => koreksi(b, 'hapus')}><Ikon n="trash-2" />Hapus</button>
+                    : <button className="btn ghost sm auto" onClick={() => koreksi(b, 'tambah')}><Ikon n="plus" />Tambahkan</button>}
+                  {b.koreksi && <button className="btn ghost sm auto" title="Kembalikan ke aturan otomatis" onClick={() => kembalikan(b)}><Ikon n="undo-2" /></button>}
+                </td>
+              </tr>))}</tbody></table></div>)}
+      </div>
+    </>)}
+  </>);
+}
+
+function FormKoreksi({ tanggal, aksi, orang, selesai }: { tanggal: string; aksi: 'tambah' | 'hapus'; orang: { userId: number; nama: string }; selesai: (pesan: string) => void }) {
+  const { galat, tutupSheet } = useAplikasi();
+  const [alasan, setAlasan] = useState(''), [kirim, setKirim] = useState(false);
+  const simpan = () => { setKirim(true); api<{ pesan: string }>('makan_koreksi', { tanggal, userId: orang.userId, aksi, alasan }).then((r) => { tutupSheet(); selesai(r.pesan); }).catch((e) => { setKirim(false); galat(e); }); };
+  return (<div>
+    <h3 style={{ marginTop: 0 }}>{aksi === 'tambah' ? 'Tambahkan ke daftar makan siang' : 'Hapus dari daftar makan siang'}</h3>
+    <div className="muted">{orang.nama} · {tglIndo(tanggal)}</div>
+    <label>Alasan (opsional)</label>
+    <input autoFocus placeholder={aksi === 'tambah' ? 'mis. rapat siang di kantor' : 'mis. puasa / makan di luar'} value={alasan} maxLength={255} onChange={(e) => setAlasan(e.target.value)} />
+    <button className={'btn' + (aksi === 'hapus' ? ' red' : '')} disabled={kirim} onClick={simpan}><Ikon n={aksi === 'tambah' ? 'plus' : 'trash-2'} />{kirim ? 'Menyimpan…' : aksi === 'tambah' ? 'Tambahkan' : 'Hapus'}</button>
+  </div>);
+}
+
+function PilihKaryawan({ tanggal, karyawan, selesai }: { tanggal: string; karyawan: { id: number; nama: string; dept: string }[]; selesai: (pesan: string) => void }) {
+  const { galat, tutupSheet } = useAplikasi();
+  const [cari, setCari] = useState(''), [pilih, setPilih] = useState<number | null>(null), [alasan, setAlasan] = useState(''), [kirim, setKirim] = useState(false);
+  const daftar = karyawan.filter((k) => !cari || (k.nama + ' ' + k.dept).toLowerCase().includes(cari.toLowerCase())).slice(0, 60);
+  const simpan = () => { if (!pilih) return; setKirim(true);
+    api<{ pesan: string }>('makan_koreksi', { tanggal, userId: pilih, aksi: 'tambah', alasan }).then((r) => { tutupSheet(); selesai(r.pesan); }).catch((e) => { setKirim(false); galat(e); }); };
+  return (<div>
+    <h3 style={{ marginTop: 0 }}>Tambah orang · {tglIndo(tanggal)}</h3>
+    <input autoFocus placeholder="Cari nama atau divisi…" value={cari} onChange={(e) => setCari(e.target.value)} />
+    <div className="ms-pilih">{!daftar.length ? <div className="empty">Tidak ditemukan.</div> : daftar.map((k) => (
+      <button key={k.id} type="button" className={pilih === k.id ? 'on' : ''} onClick={() => setPilih(k.id)}><b>{k.nama}</b><span className="tiny muted">{k.dept || '—'}</span>
+        {pilih === k.id && <Ikon n="check" />}</button>))}</div>
+    <label>Alasan (opsional)</label>
+    <input placeholder="mis. lupa absen, tamu rapat" value={alasan} maxLength={255} onChange={(e) => setAlasan(e.target.value)} />
+    <button className="btn" disabled={!pilih || kirim} onClick={simpan}><Ikon n="plus" />{kirim ? 'Menyimpan…' : 'Tambahkan'}</button>
+  </div>);
+}

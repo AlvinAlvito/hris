@@ -1176,3 +1176,17 @@ CREATE TABLE IF NOT EXISTS avatar_karyawan (
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_avatar_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Rekap makan siang: koreksi manual Super Admin di atas aturan otomatis (masuk kantor ≤ 10:00, tanpa pengajuan pulang lebih awal)
+CREATE TABLE IF NOT EXISTS makan_siang_koreksi (
+  id         INT AUTO_INCREMENT PRIMARY KEY,
+  tanggal    DATE NOT NULL,
+  user_id    INT  NOT NULL,
+  aksi       VARCHAR(10) NOT NULL,               -- 'tambah' / 'hapus'
+  alasan     VARCHAR(255) NOT NULL DEFAULT '',
+  oleh       INT NULL,
+  oleh_nama  VARCHAR(150) NOT NULL DEFAULT '',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_makan_tgl_user (tanggal, user_id),
+  CONSTRAINT fk_makan_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

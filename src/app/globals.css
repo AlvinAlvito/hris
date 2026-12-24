@@ -1242,3 +1242,24 @@ html.ka-kunci,html.ka-kunci body{overflow:hidden}
 .ka-lihat .ik{width:13px !important;height:13px !important}
 .ka-papan.kecil.gudang{background:#92400e}
 .ka-jauh2 .ka-emote{display:none !important}
+
+/* Rekap makan siang */
+.ms-atas{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.ms-tgl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ms-tgl input[type=date]{width:auto}
+.ms-judul-tgl{margin-left:4px}
+.ms-aksi{display:flex;gap:8px}
+.ms-utama .v small{font-size:14px;font-weight:500;color:var(--muted)}
+.ms-filter{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.ms-filter input{flex:1;min-width:180px}
+.ms-tabel td{vertical-align:middle}
+.ms-tabel .badge svg{width:12px;height:12px;margin-right:4px;vertical-align:-2px}
+.ms-tabel tr.ms-tidak td{opacity:.78}
+.ms-tombol{white-space:nowrap;text-align:right}
+.ms-tombol .btn+.btn{margin-left:6px}
+.ms-pilih{display:flex;flex-direction:column;gap:4px;max-height:300px;overflow:auto;margin:10px 0}
+.ms-pilih button{display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;column-gap:10px;text-align:left;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:inherit;cursor:pointer;font:inherit}
+.ms-pilih button .tiny{grid-row:2}
+.ms-pilih button svg{grid-row:1/3;grid-column:2;align-self:center;color:var(--primary)}
+.ms-pilih button.on{border-color:var(--primary);background:var(--surface-2)}
+@media (max-width:760px){.ms-aksi{width:100%}.ms-aksi .btn{flex:1}}
