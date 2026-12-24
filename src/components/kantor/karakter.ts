@@ -20,10 +20,13 @@ export const AKSESORI: [string, string][] = [['', 'Tidak ada'], ['kacamata', 'Ka
 
 const acak = (id: number, n: number, garam: number) => (((id + 7) * 2654435761 + garam * 40503) >>> 0) % n;
 /* tampilan bawaan yang stabil per karyawan; baju mengikuti warna divisi agar satu ruangan tampak kompak */
-export function avatarBawaan(id: number, warnaDivisi: string): Avatar {
-  const gaya = ['pendek', 'rapi', 'jabrik', 'pendek', 'panjang', 'kuncir', 'keriting'];
-  return { kulit: PILIHAN_KULIT[acak(id, 4, 1) + 1], rambut: gaya[acak(id, gaya.length, 2)], warnaRambut: PILIHAN_RAMBUT[acak(id, 4, 3)],
-    baju: warnaDivisi, celana: PILIHAN_CELANA[acak(id, 4, 4)], aksesori: acak(id, 6, 5) === 0 ? 'kacamata' : '', tinggi: 1 };
+export function avatarBawaan(id: number, warnaDivisi: string, jk = ''): Avatar {
+  // gaya rambut bawaan mengikuti jenis kelamin (data HRIS); bila tidak diketahui, campuran netral
+  const gaya = jk === 'P' ? ['hijab', 'panjang', 'hijab', 'kuncir', 'sanggul', 'hijab', 'panjang']
+    : jk === 'L' ? ['pendek', 'rapi', 'jabrik', 'pendek', 'keriting', 'rapi', 'pendek'] : ['pendek', 'rapi', 'jabrik', 'pendek', 'panjang', 'kuncir', 'keriting'];
+  const rambut = gaya[acak(id, gaya.length, 2)];
+  return { kulit: PILIHAN_KULIT[acak(id, 4, 1) + 1], rambut, warnaRambut: rambut === 'hijab' ? PILIHAN_HIJAB[acak(id, 7, 3)] : PILIHAN_RAMBUT[acak(id, 4, 3)],
+    baju: warnaDivisi, celana: PILIHAN_CELANA[acak(id, 4, 4)], aksesori: acak(id, 6, 5) === 0 ? 'kacamata' : jk === 'L' && acak(id, 9, 6) === 0 ? 'dasi' : '', tinggi: jk === 'P' ? 0.96 : jk === 'L' ? 1.03 : 1 };
 }
 export const lengkapiAvatar = (a: Partial<Avatar> | null | undefined, bawaan: Avatar): Avatar => ({ ...bawaan, ...(a ?? {}) });
 

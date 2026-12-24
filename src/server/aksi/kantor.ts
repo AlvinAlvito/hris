@@ -40,12 +40,21 @@ async function bebanMingguIni(ids: number[]) {
   return data;
 }
 
+/* jenis kelamin untuk tampilan karakter bawaan: kolom jk; bila kosong, dari NIK KTP (tanggal lahir perempuan +40). NIK tidak dikirim ke browser. */
+function jenisKelamin(u: Baris): string {
+  const jk = String(u.jk ?? '');
+  if (jk === 'L' || jk === 'P') return jk;
+  const ktp = String(u.no_ktp ?? '').replace(/\D/g, '');
+  if (ktp.length === 16) { const hari = Number(ktp.slice(6, 8)); if (hari >= 41 && hari <= 71) return 'P'; if (hari >= 1 && hari <= 31) return 'L'; }
+  return '';
+}
+
 export const aksiKantor: KumpulanAksi = {
   async kantor_data() {
     const me = await need();
     const hariIni = tglWIB();
     // karyawan aktif; akun Super Admin hanya ikut bila divisinya Direksi
-    const users = (await q(`SELECT id, nik, nama, dept, jabatan, role, level_jabatan, jam_mode, tgl_masuk, tgl_keluar, cabang_id FROM users
+    const users = (await q(`SELECT id, nik, nama, dept, jabatan, role, level_jabatan, jam_mode, tgl_masuk, tgl_keluar, cabang_id, jk, no_ktp FROM users
       WHERE aktif=1 ORDER BY dept, nama`)).filter((u) => u.role !== 'direktur' || /direksi/i.test(String(u.dept ?? '')));
     const ids = inList(users.map((u) => Number(u.id)));
     const st = await statusHarian(users, hariIni, hariIni);
@@ -81,7 +90,7 @@ export const aksiKantor: KumpulanAksi = {
       return { id: uid, nama: u.nama, divisi: String(u.dept ?? '').trim() || 'Lainnya', jabatan: u.jabatan ?? '', leader, status, ket: ketStatus,
         masuk: a?.in_time ? String(a.in_time).slice(0, 5) : '', pulang: a?.out_time ? String(a.out_time).slice(0, 5) : '', telat: a?.terlambat === 1,
         avatar: avatar.get(uid) ?? null, saya: uid === me.id,
-        beban: beban.get(uid)?.status ?? '',
+        beban: beban.get(uid)?.status ?? '', jk: jenisKelamin(u),
         util: uid === me.id || bolehAngka === null || bolehAngka.has(uid) ? beban.get(uid)?.util ?? null : null };
     });
     // aktivitas hari ini: absen masuk / pulang terbaru (tanpa lokasi atau foto)

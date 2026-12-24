@@ -10,7 +10,9 @@ import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRe
 import { avatarBawaan, bahan, Karakter, lengkapiAvatar, type Avatar, type Suasana } from './karakter';
 
 export type Karyawan = { id: number; nama: string; divisi: string; jabatan: string; leader: boolean; status: string; ket: string;
-  masuk: string; pulang: string; telat: boolean; avatar: Partial<Avatar> | null; saya: boolean; beban: string; util: number | null };
+  masuk: string; pulang: string; telat: boolean; avatar: Partial<Avatar> | null; saya: boolean; beban: string; util: number | null; jk: string };
+const POLA_GUDANG = /operasional|posi ?store|gudang|logistik|warehouse/i;
+const GUDANG = 3.4;
 export const SUASANA_BEBAN: Record<string, Suasana> = { optimal: 'senang', overload: 'stres', underload: 'sedih' };
 export type DataKantor = { tanggal: string; jam: string; karyawan: Karyawan[]; aktivitas: { id: number; nama: string; jam: string; teks: string; jenis: string }[]; bolehUbahSemua: boolean };
 export type Tema = 'terang' | 'gelap';
@@ -28,7 +30,7 @@ const DX = 2.4, DZ = 2.5, KORIDOR = 1.6, LOBI = 7.5, MEET = 9, LAJU = 1.8;
 const RAPAT_PERTAMA = 30, RAPAT_LAMA = 75, RAPAT_JEDA = 240;
 
 type V = { x: number; z: number };
-type Ruang = { nama: string; warna: string; anggota: Karyawan[]; x0: number; x1: number; z0: number; z1: number; utara: boolean; pintu: V;
+type Ruang = { nama: string; warna: string; anggota: Karyawan[]; x0: number; x1: number; z0: number; z1: number; utara: boolean; pintu: V; gudang: boolean;
   kursi: (V & { mejaX: number; mejaZ: number })[]; label?: HTMLDivElement; layar: THREE.Mesh[] };
 type Ent = { k: Karakter; d: Karyawan; el: HTMLDivElement; lbl: CSS2DObject; kunci: string;
   jalur: V[] | null; saatTiba: (() => void) | null; tunggu: number; kegiatan: '' | 'rapat' | 'kopi' | 'masuk' | 'diskusi'; tempat: string; mobil?: THREE.Group; mobilLaju?: number; mobilArah?: number };
@@ -139,7 +141,7 @@ export class Adegan {
     const ada = new Set(d.karyawan.map((k) => k.id));
     for (const [id, e] of this.ent) if (!ada.has(id)) { this.lepasEnt(e); this.ent.delete(id); }
     for (const k of d.karyawan) {
-      const bawaan = avatarBawaan(k.id, this.warnaDivisi.get(k.divisi) ?? '#2563eb');
+      const bawaan = avatarBawaan(k.id, this.warnaDivisi.get(k.divisi) ?? '#2563eb', k.jk);
       const av = lengkapiAvatar(k.avatar, bawaan), kunci = JSON.stringify(av);
       let e = this.ent.get(k.id);
       const lama = e?.d.status;
@@ -153,6 +155,7 @@ export class Adegan {
     }
     this.bangunLuar(d);
     this.perbaruiPapan();
+    this.divisiSaya = d.karyawan.find((k) => k.saya)?.divisi ?? '';
     if (baru) this.sudutAwal(true);
     if (this.pilihan != null && !this.ent.has(this.pilihan)) this.pilih(null);
   }
@@ -188,7 +191,8 @@ export class Adegan {
     const ukur = divisi.map((nama) => {
       const anggota = d.karyawan.filter((k) => k.divisi === nama).sort((a, b) => Number(b.leader) - Number(a.leader) || a.nama.localeCompare(b.nama));
       const n = Math.max(1, anggota.length), kol = Math.min(4, Math.max(1, Math.ceil(Math.sqrt(n * 1.3)))), bar = Math.ceil(n / kol);
-      return { nama, anggota, kol, bar, w: Math.max(5.2, kol * DX + 1.6), dalam: Math.max(5.4, bar * DZ + 2.1) };
+      const gudang = POLA_GUDANG.test(nama);   // divisi yang mengelola barang punya gudang di ujung ruangannya
+      return { nama, anggota, kol, bar, gudang, w: Math.max(5.2, kol * DX + 1.6) + (gudang ? GUDANG : 0), dalam: Math.max(5.4, bar * DZ + 2.1) };
     });
     // bagi ke baris utara / selatan agar panjang seimbang
     const utara: typeof ukur = [], selatan: typeof ukur = [];
@@ -207,7 +211,7 @@ export class Adegan {
           const mejaZ = isUtara ? z0 + 1.75 + b * DZ : z0 + 2.15 + b * DZ;
           return { x: mejaX, z: mejaZ - 0.7, mejaX, mejaZ };
         });
-        this.ruang.push({ nama: u.nama, warna: this.warnaDivisi.get(u.nama)!, anggota: u.anggota, x0, x1, z0, z1, utara: isUtara, pintu, kursi, layar: [] });
+        this.ruang.push({ nama: u.nama, warna: this.warnaDivisi.get(u.nama)!, anggota: u.anggota, x0, x1, z0, z1, utara: isUtara, pintu, kursi, layar: [], gudang: u.gudang });
         x = x1;
       }
     };
@@ -278,8 +282,9 @@ export class Adegan {
       this.silinder(0.24, 0.04, bahan('#475569'), 0, 0.02, 0, kursi);
       this.gedung.add(kursi);
     });
-    this.tanaman((r.utara ? x1 - 0.45 : x0 + 0.45), r.utara ? r.z0 + 0.45 : r.z1 - 0.45, 0.9);
-    this.rak(r.utara ? x0 + 0.55 : x1 - 0.55, r.utara ? r.z0 + 0.35 : r.z1 - 0.35);
+    if (r.gudang) this.isiGudang(r);
+    else this.tanaman((r.utara ? x1 - 0.45 : x0 + 0.45), r.utara ? r.z0 + 0.45 : r.z1 - 0.45, 0.9);
+    this.rak(r.utara || r.gudang ? x0 + 0.55 : x1 - 0.55, r.utara ? r.z0 + 0.35 : r.z1 - 0.35);
   }
   private isiLobi(zn: number, zs: number) {
     // meja resepsionis + papan POSI
@@ -372,6 +377,7 @@ export class Adegan {
     this.kotak(4.2, 0.1, 1.6, bahan('#0369a1'), -8, 2.6, zs + 1.6, this.luar, true);
     for (const x of [-9.9, -6.1]) this.kotak(0.1, 2.6, 0.1, bahan('#94a3b8'), x, 1.3, zs + 2.2, this.luar, true);
     this.kotak(3.6, 0.1, 0.5, bahan('#cbd5e1'), -8, 0.5, zs + 2.1, this.luar, true);
+    this.parkiran(zn);
     const nb = hitung('belum'), barB = Math.ceil(nb / 5);
     tempat.belum = Array.from({ length: nb }, (_, i) => ({ x: -3.2 - (i % 5) * 1.15, z: zs + 0.3 - Math.floor(i / 5) * 1.2 }));
     const ph = document.createElement('div'); ph.className = 'ka-rumah'; ph.style.setProperty('--w', '#64748b');
@@ -383,7 +389,7 @@ export class Adegan {
     const lebar = xz - xa + 20, zUtara = Math.min(zn, z) - 14, zSelatan = zj + 14;
     this.kotak(lebar, 0.1, zSelatan - zUtara, T.tanah, (xa + xz) / 2, -0.06, (zUtara + zSelatan) / 2, this.luar, false, true);
     this.tempatLuar = tempat; this.jalanX = [xa + 3, xz - 3]; this.jalanZ = zj;
-    this.luasLuar = { x0: -11, x1: hxAkhir + 0.5, z0: z - 1, z1: zj + 3 };
+    this.luasLuar = { x0: -15, x1: hxAkhir + 0.5, z0: z - 1, z1: zj + 3 };
     this.atur();
   }
   private tempatLuar: Record<string, V[]> = {};
@@ -438,14 +444,7 @@ export class Adegan {
   }
   private naikMobil(e: Ent, i: number) {
     const warna = ['#ef4444', '#3b82f6', '#f59e0b', '#10b981', '#8b5cf6', '#f97316', '#14b8a6', '#e11d48'][i % 8];
-    const m = new THREE.Group();
-    this.kotak(2.3, 0.55, 1.15, bahan(warna), 0, 0.5, 0, m, true);
-    this.kotak(1.3, 0.5, 1.05, bahan(warna), -0.15, 1.0, 0, m, true);
-    this.kotak(1.32, 0.38, 1.07, new THREE.MeshLambertMaterial({ color: '#bfdbfe', transparent: true, opacity: 0.55 }), -0.15, 1.02, 0, m);
-    for (const [x, z] of [[-0.75, -0.58], [0.75, -0.58], [-0.75, 0.58], [0.75, 0.58]]) {
-      const r = new THREE.Mesh(SIL, bahan('#111827')); r.scale.set(0.27, 0.18, 0.27); r.rotation.x = Math.PI / 2; r.position.set(x, 0.27, z); m.add(r);
-    }
-    this.kotak(0.06, 0.16, 0.9, bahan('#fef3c7', '#fde68a'), 1.16, 0.55, 0, m);
+    const m = this.mobil(warna);
     const arah = i % 2 ? -1 : 1, [xa, xz] = this.jalanX;
     m.position.set(xa + ((i * 9.7) % Math.max(1, xz - xa)), 0, this.jalanZ + (arah > 0 ? 1.25 : -1.25));
     m.rotation.y = arah > 0 ? 0 : Math.PI;
@@ -457,6 +456,69 @@ export class Adegan {
     e.k.pose = 'duduk';
     this.perabotLuar.get(e.d.id)?.removeFromParent();
     e.tempat = 'dlk';
+  }
+  private mobil(warna: string) {
+    const m = new THREE.Group();
+    this.kotak(2.3, 0.55, 1.15, bahan(warna), 0, 0.5, 0, m, true);
+    this.kotak(1.3, 0.5, 1.05, bahan(warna), -0.15, 1.0, 0, m, true);
+    this.kotak(1.32, 0.38, 1.07, this.kacaMobil, -0.15, 1.02, 0, m);
+    for (const [x, z] of [[-0.75, -0.58], [0.75, -0.58], [-0.75, 0.58], [0.75, 0.58]]) {
+      const r = new THREE.Mesh(SIL, bahan('#111827')); r.scale.set(0.27, 0.18, 0.27); r.rotation.x = Math.PI / 2; r.position.set(x, 0.27, z); m.add(r);
+    }
+    this.kotak(0.06, 0.16, 0.9, bahan('#fef3c7', '#fde68a'), 1.16, 0.55, 0, m);
+    return m;
+  }
+  private kacaMobil = new THREE.MeshLambertMaterial({ color: '#bfdbfe', transparent: true, opacity: 0.55 });
+  /* parkiran di sisi barat gedung: 3 mobil terparkir */
+  private parkiran(zn: number) {
+    const x0 = -14.5, x1 = -2.2, z0 = zn + 0.3, z1 = -1.8, T = this.bahanTema;
+    this.kotak(x1 - x0, 0.03, z1 - z0, T.jalan, (x0 + x1) / 2, 0.02, (z0 + z1) / 2, this.luar, false, true);
+    const n = 4, lebar = (z1 - z0) / n;
+    for (let i = 0; i <= n; i++) this.kotak(4.4, 0.035, 0.08, bahan('#f8fafc'), x0 + 2.6, 0.035, z0 + i * lebar, this.luar);
+    ['#dc2626', '#f8fafc', '#1e3a8a'].forEach((w, i) => {
+      const m = this.mobil(w); m.position.set(x0 + 2.6, 0, z0 + lebar * (i + 0.5) + (i === 1 ? lebar : 0)); m.rotation.y = i === 1 ? 0.04 : -0.03; this.luar.add(m);
+    });
+    // jalur masuk ke pintu lobi
+    this.kotak(x1 - x0 - 5.4, 0.032, 1.4, T.trotoar, (x0 + 5.4 + x1) / 2, 0.03, (z0 + z1) / 2, this.luar, false, true);
+    const p = document.createElement('div'); p.className = 'ka-rumah'; p.style.setProperty('--w', '#1e40af'); p.innerHTML = '<b>🅿️ Parkiran</b><span>3 mobil</span>';
+    const lp = new CSS2DObject(p); lp.position.set(x0 + 2.6, 2.4, z0 - 0.2); this.luar.add(lp);
+  }
+  /* gudang di ujung ruangan: rak berisi kardus, tumpukan buku, peralatan & troli */
+  private isiGudang(r: Ruang) {
+    const gx0 = r.x1 - GUDANG, gx = r.x1 - GUDANG / 2, zDalam = r.utara ? r.z0 : r.z1, arah = r.utara ? 1 : -1;
+    const lantai = this.kotak(GUDANG - 0.3, 0.03, r.z1 - r.z0 - 0.5, bahan(this.tema === 'gelap' ? '#3f3a2e' : '#e7dcc4'), gx, 0.035, (r.z0 + r.z1) / 2, this.gedung, false, true);
+    lantai.userData.ruang = r.nama;
+    if (r.utara) this.dindingKaca(gx0, r.z0, gx0, r.z1 - 1.8, 1.2); else this.dindingKaca(gx0, r.z0 + 1.8, gx0, r.z1, 1.2);
+    const kardus = ['#c08a4a', '#b07a3a', '#d4a15f', '#a86f32'], buku = ['#ef4444', '#3b82f6', '#16a34a', '#f59e0b', '#7c3aed', '#0891b2'];
+    const rakDi = (x: number, z: number, isi: 'kardus' | 'buku' | 'alat') => {
+      const g = new THREE.Group(); g.position.set(x, 0, z);
+      for (const [px, pz] of [[-0.7, -0.28], [0.7, -0.28], [-0.7, 0.28], [0.7, 0.28]]) this.kotak(0.06, 2.0, 0.06, bahan('#1d4ed8'), px, 1.0, pz, g, true);
+      for (const y of [0.08, 0.7, 1.32, 1.94]) this.kotak(1.5, 0.05, 0.62, bahan('#f97316'), 0, y, 0, g, true);
+      for (const [i, y] of [0.1, 0.72, 1.34].entries()) {
+        if (isi === 'kardus') for (let k = 0; k < 3; k++) { const h = 0.32 + ((k + i) % 2) * 0.12; this.kotak(0.42, h, 0.48, bahan(kardus[(k + i) % 4]), -0.48 + k * 0.48, y + h / 2, 0, g, true); }
+        if (isi === 'buku') for (let k = 0; k < 9; k++) { const h = 0.28 + ((k * 7 + i) % 3) * 0.05; this.kotak(0.12, h, 0.4, bahan(buku[(k + i) % 6]), -0.6 + k * 0.15, y + h / 2, 0, g, true); }
+        if (isi === 'alat') {
+          this.kotak(0.5, 0.25, 0.4, bahan('#475569'), -0.4, y + 0.125, 0, g, true);              // kotak perkakas
+          this.kotak(0.3, 0.35, 0.3, bahan('#facc15'), 0.15, y + 0.175, 0, g, true);              // printer label / mesin
+          this.silinder(0.12, 0.34, bahan('#0ea5e9'), 0.5, y + 0.17, 0, g);                       // gulungan lakban / plastik
+        }
+      }
+      this.gedung.add(g);
+    };
+    rakDi(gx, zDalam + arah * 0.55, 'kardus');
+    rakDi(gx, zDalam + arah * 1.9, 'buku');
+    if (r.z1 - r.z0 > 6.5) rakDi(gx, zDalam + arah * 3.25, 'alat');
+    // tumpukan kardus di palet + troli dekat pintu gudang
+    const zp = (r.utara ? r.z1 - 1.2 : r.z0 + 1.2);
+    this.kotak(1.1, 0.12, 0.9, bahan('#92400e'), gx - 0.6, 0.06, zp, this.gedung, true);
+    for (let k = 0; k < 5; k++) this.kotak(0.46, 0.4, 0.4, bahan(kardus[k % 4]), gx - 0.83 + (k % 2) * 0.47, 0.32 + Math.floor(k / 2) * 0.4, zp, this.gedung, true);
+    const troli = new THREE.Group(); troli.position.set(gx + 0.8, 0, zp); troli.rotation.y = 0.4;
+    this.kotak(0.5, 0.04, 0.7, bahan('#64748b'), 0, 0.12, 0, troli, true);
+    this.kotak(0.5, 0.8, 0.04, bahan('#64748b'), 0, 0.52, -0.33, troli, true);
+    this.kotak(0.4, 0.35, 0.5, bahan(kardus[1]), 0, 0.32, 0.03, troli, true);
+    this.gedung.add(troli);
+    const p = document.createElement('div'); p.className = 'ka-papan kecil gudang'; p.textContent = '📦 Gudang';
+    const lp = new CSS2DObject(p); lp.position.set(gx, 2.35, zDalam + arah * 0.4); this.gedung.add(lp);
   }
   private turunMobil(e: Ent) {
     if (!e.mobil) return;
@@ -714,31 +776,39 @@ export class Adegan {
     this.wadah.classList.toggle('ka-jauh', this.cam.zoom < 24);
     this.wadah.classList.toggle('ka-jauh2', this.cam.zoom < 13);
   }
-  sudutAwal(langsung = false) {
-    const { zn } = this.batas, L = this.luasLuar;
-    const x0 = L.x0, x1 = L.x1, z0 = Math.min(zn, L.z0) - 1, z1 = L.z1;
-    const pusat = new THREE.Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2);
-    const arah = new THREE.Vector3(8, 66, 46);
-    // proyeksikan 8 sudut kotak batas ke ruang kamera untuk mencari zoom yang pas
+  private divisiSaya = '';
+  /* hitung pusat & zoom agar kotak (x0..x1, z0..z1) pas di layar dari arah pandang awal */
+  private pas(x0: number, x1: number, z0: number, z1: number, tinggi: number, ruangAtas: number) {
+    const pusat = new THREE.Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2), arah = new THREE.Vector3(8, 66, 46);
     const cam = this.cam.clone(); cam.position.copy(pusat).add(arah); cam.lookAt(pusat); cam.updateMatrixWorld();
     const inv = cam.matrixWorldInverse;
     let ax = Infinity, bx = -Infinity, ay = Infinity, by = -Infinity;
-    for (const x of [x0, x1]) for (const y of [0, 3.5]) for (const z of [z0, z1]) {
+    for (const x of [x0, x1]) for (const y of [0, tinggi]) for (const z of [z0, z1]) {
       const v = new THREE.Vector3(x, y, z).applyMatrix4(inv); ax = Math.min(ax, v.x); bx = Math.max(bx, v.x); ay = Math.min(ay, v.y); by = Math.max(by, v.y);
     }
     const w = this.wadah.clientWidth || 800, h = this.wadah.clientHeight || 500;
-    const zoom = Math.min(w / (bx - ax), (h - 70) / (by - ay)) * 0.97;
-    this.kontrol.minZoom = zoom * 0.9; this.kontrol.maxZoom = Math.max(95, zoom * 4);
-    const tengah = new THREE.Vector3((ax + bx) / 2, (ay + by) / 2 - 12 / zoom, 0).applyMatrix4(cam.matrixWorld);
-    const target = tengah.clone().sub(arah.clone().normalize().multiplyScalar(tengah.clone().sub(pusat).dot(arah.clone().normalize())));
+    const zoom = Math.min(w / (bx - ax), (h - ruangAtas) / (by - ay)) * 0.97;
+    const tengah = new THREE.Vector3((ax + bx) / 2, (ay + by) / 2 - (ruangAtas / 2 - 23) / zoom, 0).applyMatrix4(cam.matrixWorld);
+    const n = arah.clone().normalize(), target = tengah.clone().sub(n.multiplyScalar(tengah.y / n.y));
+    return { target, zoom, arah };
+  }
+  /* sudut awal: langsung ke ruangan divisi pengguna (bila ada); semua = seluruh peta */
+  sudutAwal(langsung = false, semua = false) {
+    const { zn } = this.batas, L = this.luasLuar;
+    const peta = this.pas(L.x0, L.x1, Math.min(zn, L.z0) - 1, L.z1, 3.5, 70);
+    this.kontrol.minZoom = peta.zoom * 0.9; this.kontrol.maxZoom = Math.max(95, peta.zoom * 4);
+    const r = semua ? undefined : this.ruang.find((x) => x.nama === this.divisiSaya);
+    const tuju = r ? this.pas(r.x0 - 0.5, r.x1 + 0.5, r.z0 - 0.3, r.z1 + 0.3, 2.6, 110) : peta;
+    if (r) tuju.zoom = Math.min(tuju.zoom, 70);
     if (langsung) {
-      this.kontrol.target.copy(target); this.cam.position.copy(target).add(arah); this.cam.zoom = zoom; this.cam.updateProjectionMatrix();
+      this.kontrol.target.copy(tuju.target); this.cam.position.copy(tuju.target).add(tuju.arah); this.cam.zoom = tuju.zoom; this.cam.updateProjectionMatrix();
     } else {
-      this.cam.position.copy(this.kontrol.target).add(arah);
-      this.animFokus = { dari: this.kontrol.target.clone(), ke: target, zDari: this.cam.zoom, zKe: zoom, t: 0 };
+      this.cam.position.copy(this.kontrol.target).add(tuju.arah);
+      this.animFokus = { dari: this.kontrol.target.clone(), ke: tuju.target, zDari: this.cam.zoom, zKe: tuju.zoom, t: 0 };
     }
     this.kontrol.update(); this.tandaiJarak();
   }
+  punyaDivisi() { return this.ruang.some((x) => x.nama === this.divisiSaya); }
   private fokus(p: THREE.Vector3, zoom: number) {
     zoom = Math.min(this.kontrol.maxZoom, Math.max(this.kontrol.minZoom, zoom));
     this.animFokus = { dari: this.kontrol.target.clone(), ke: new THREE.Vector3(p.x, 0, p.z), zDari: this.cam.zoom, zKe: zoom, t: 0 };

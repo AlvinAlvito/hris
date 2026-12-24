@@ -26,6 +26,7 @@ export default function KantorAI() {
   const [mode, setMode] = useState<'auto' | Tema>('auto');
   const [jam, setJam] = useState(jamKini());
   const [saring, setSaring] = useState('');
+  const [cari, setCari] = useState('');
   const [penuh, setPenuh] = useState(false);
   const halaman = useRef<HTMLDivElement>(null);
 
@@ -101,7 +102,9 @@ export default function KantorAI() {
     return () => { clearTimeout(t); document.documentElement.classList.remove('ka-kunci'); };
   }, [penuh]);
   const bolehUbah = (k: Karyawan) => k.saya || !!data?.bolehUbahSemua;
-  const terSaring = saring ? daftarKabar.filter((x) => x.jenis === saring) : daftarKabar;
+  const kunciCari = cari.trim().toLowerCase();
+  const terSaring = daftarKabar.filter((x) => (!saring || x.jenis === saring) && (!kunciCari || `${x.nama ?? ''} ${x.teks}`.toLowerCase().includes(kunciCari)));
+  const lihat = (id?: number) => { if (id) adegan.current?.pilih(id, true); };
 
   return (<div className={'ka-halaman' + (penuh ? ' ka-penuh' : '')} ref={halaman}>
     <div className="ka-atas">
@@ -116,14 +119,16 @@ export default function KantorAI() {
     <div className="ka-grid">
       <aside className="card ka-panel">
         <h3><Ikon n="activity" />Aktivitas langsung</h3>
+        <label className="ka-cari"><Ikon n="search" /><input type="search" value={cari} onChange={(e) => setCari(e.target.value)} placeholder="Cari nama atau aktivitas…" aria-label="Cari aktivitas" /></label>
         <div className="seg ka-saring">{[['', 'Semua'], ['masuk', 'Masuk'], ['pulang', 'Pulang'], ['rapat', 'Rapat'], ['diskusi', 'Diskusi']].map(([k, t]) =>
           <button key={k} className={saring === k ? 'on' : ''} onClick={() => setSaring(k)}>{t}</button>)}</div>
         <div className="ka-feed">
           {!data ? <div className="skel" style={{ height: 200 }} /> : terSaring.length ? terSaring.map((x, i) => (
-            <div key={i} className={'ka-kabar ' + x.jenis} onClick={() => x.id && adegan.current?.pilih(x.id, true)}>
+            <div key={i} className={'ka-kabar ' + x.jenis + (x.id ? ' bisa' : '')}>
               <i>{x.jenis === 'rapat' ? <Ikon n="users" /> : x.jenis === 'diskusi' ? <Ikon n="message-circle" /> : x.jenis === 'pulang' ? <Ikon n="log-out" /> : <Ikon n="log-in" />}</i>
-              <div><div>{x.nama && <b>{x.nama} </b>}{x.teks}</div><small>{x.jam}</small></div></div>))
-            : <div className="empty tiny">Belum ada aktivitas hari ini.</div>}
+              <div className="ka-kabar-isi"><div>{x.nama && <b>{x.nama} </b>}{x.teks}</div><small>{x.jam}</small></div>
+              {x.id && <button type="button" className="btn ghost sm auto ka-lihat" onClick={() => lihat(x.id)} aria-label={`Lihat ${x.nama ?? ''} di peta`}><Ikon n="eye" />Lihat</button>}</div>))
+            : <div className="empty tiny">{kunciCari || saring ? 'Tidak ada aktivitas yang cocok.' : 'Belum ada aktivitas hari ini.'}</div>}
         </div>
       </aside>
       <div className="ka-tengah" ref={bingkai}>
@@ -131,7 +136,8 @@ export default function KantorAI() {
           <div className="ka-kontrol">
             <div className="seg">{([['auto', 'Otomatis', 'monitor'], ['terang', 'Terang', 'sun'], ['gelap', 'Gelap', 'moon']] as const).map(([k, t, ic]) =>
               <button key={k} className={mode === k ? 'on' : ''} onClick={() => setMode(k)}><Ikon n={ic} />{t}</button>)}</div>
-            <button className="btn ghost sm auto" onClick={() => adegan.current?.sudutAwal()}><Ikon n="map" />Sudut awal</button>
+            <button className="btn ghost sm auto" onClick={() => adegan.current?.sudutAwal()} title="Kembali ke ruangan divisi Anda (R)"><Ikon n="map-pin" />{saya && kar.some((k) => k.saya) ? 'Divisi saya' : 'Sudut awal'}</button>
+            <button className="btn ghost sm auto" onClick={() => adegan.current?.sudutAwal(false, true)}><Ikon n="map" />Seluruh peta</button>
             <button className="btn ghost sm auto" onClick={layarPenuh}><Ikon n={penuh ? 'x' : 'maximize'} />{penuh ? 'Keluar layar penuh' : 'Layar penuh'}</button>
           </div>
           {!data && <div className="ka-muat"><span className="spin" /> Menyiapkan kantor…</div>}
@@ -173,6 +179,7 @@ export default function KantorAI() {
           <div><b>Mobil di jalan</b> dinas luar kota</div>
           <div><b>Rumah</b> cuti · sakit · izin · WFH · libur · sudah pulang</div>
           <div><b>Ruang meeting</b> animasi rapat leader berkala</div>
+          <div><b>📦 Gudang</b> di ruangan Operasional &amp; POSI Store · <b>🅿️ Parkiran</b> di sisi barat gedung</div>
           <div><b>Ekspresi</b> dari beban kerja minggu ini: 😊 optimal · 💢 overload (wajah merah, berkeringat) · 😔 underload (menunduk)</div>
           <div><b>💬</b> sedang diskusi (sedivisi atau lintas divisi)</div>
         </div>
