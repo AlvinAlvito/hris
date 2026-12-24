@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useAplikasi } from '@/components/Aplikasi';
 import { Avatar } from '@/components/Avatar';
 import { Ikon } from '@/components/Ikon';
@@ -15,6 +16,7 @@ type Data = Record<string, any>;
 const JENIS_LIBUR: Record<string, [string, string]> = { nasional: ['Libur nasional', 'b-red'], cuti_bersama: ['Cuti bersama', 'b-amber'], perusahaan: ['Libur organisasi', 'b-purple'] };
 
 export default function Beranda() {
+  const router = useRouter();
   const { me, settings, setMe, bukaSheet, galat } = useAplikasi();
   const [d, setD] = useState<Data | null>(null);
   const [info, setInfo] = useState<Data | null>(null);
@@ -108,7 +110,7 @@ export default function Beranda() {
         {([['plane', 'Cuti', () => bukaSheet(<FormCuti selesai={muat} />)],
           ['file-heart', 'Izin / Sakit', () => bukaSheet(<FormIzin jenis="izin" selesai={muat} />)],
           ['timer', 'Pulang Awal', () => bukaSheet(<FormKoreksiAbsen jenis="pulang_awal" selesai={muat} />)],
-          ['house', 'WFH', () => bukaSheet(<FormIzin jenis="wfh" selesai={muat} />)],
+          ['building-2', 'Kantor Virtual', () => router.push('/kantor-ai')],
           ['map-pin', 'Dinas', () => bukaSheet(<FormIzin jenis="dlk" selesai={muat} />)]] as [string, string, () => void][]).map(([ic, t, fn]) => (
           <button key={t} className="qa" onClick={fn}><span className="i"><Ikon n={ic} /></span>{t}</button>
         ))}
