@@ -1168,3 +1168,11 @@ SELECT * FROM (
   UNION ALL SELECT '2026-12-24','Cuti Bersama Natal','cuti_bersama'
   UNION ALL SELECT '2026-12-25','Kelahiran Yesus Kristus (Natal)','nasional'
 ) bawaan WHERE NOT EXISTS (SELECT 1 FROM hari_libur WHERE tanggal BETWEEN '2026-01-01' AND '2026-12-31');
+
+-- Kantor AI: tampilan karakter 3D per karyawan (kulit, rambut, baju, aksesori), diubah pemiliknya atau HC
+CREATE TABLE IF NOT EXISTS avatar_karyawan (
+  user_id    INT PRIMARY KEY,
+  data       TEXT NOT NULL,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_avatar_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

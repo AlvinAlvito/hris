@@ -41,6 +41,7 @@ export const NAV: ItemNav[] = [
   { k: 'pay', href: '/payroll', t: 'Payroll', ic: 'calculator', g: 'Keuangan', s: adm, siap: true },
   { k: 'bpjs', href: '/bpjs', t: 'BPJS', ic: 'shield-check', g: 'Keuangan', s: adm, siap: true },
   { k: 'orgk', href: '/organisasi', t: 'Struktur Organisasi', ic: 'network', g: 'Informasi', s: (m) => !adm(m), siap: true },
+  { k: 'kantor', href: '/kantor-ai', t: 'Kantor AI', ic: 'building-2', g: 'Informasi', s: () => true, siap: true },
   { k: 'info', href: '/informasi', t: 'Pengumuman & Libur', ic: 'megaphone', g: 'Informasi', s: () => true, siap: true },
   { k: 'aturan', href: '/aturan', t: 'Aturan & Kebijakan', ic: 'scale', g: 'Sistem', s: adm, siap: true },
   { k: 'set', href: '/pengaturan', t: 'Pengaturan', ic: 'settings', g: 'Sistem', s: adm, siap: true },
