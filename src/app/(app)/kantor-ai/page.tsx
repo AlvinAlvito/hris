@@ -130,11 +130,20 @@ export default function KantorAI() {
           <div className="ka-kontrol">
             <div className="seg">{([['auto', 'Otomatis', 'monitor'], ['terang', 'Terang', 'sun'], ['gelap', 'Gelap', 'moon']] as const).map(([k, t, ic]) =>
               <button key={k} className={mode === k ? 'on' : ''} onClick={() => setMode(k)}><Ikon n={ic} />{t}</button>)}</div>
-            <button className="btn ghost sm auto" onClick={() => adegan.current?.sudutAwal()}><Ikon n="rotate-ccw" />Sudut awal</button>
+            <button className="btn ghost sm auto" onClick={() => adegan.current?.sudutAwal()}><Ikon n="map" />Sudut awal</button>
             <button className="btn ghost sm auto" onClick={layarPenuh}><Ikon n={penuh ? 'x' : 'maximize'} />{penuh ? 'Keluar layar penuh' : 'Layar penuh'}</button>
           </div>
           {!data && <div className="ka-muat"><span className="spin" /> Menyiapkan kantor…</div>}
-          <div className="ka-petunjuk">seret = putar · scroll / cubit = zoom · klik karakter = detail</div>
+          <div className="ka-navigasi" aria-label="Navigasi peta">
+            <button type="button" title="Perbesar (+)" aria-label="Perbesar" onClick={() => adegan.current?.zoomBy(1.4)}><Ikon n="plus" /></button>
+            <button type="button" title="Perkecil (−)" aria-label="Perkecil" onClick={() => adegan.current?.zoomBy(1 / 1.4)}><Ikon n="minus" /></button>
+            <button type="button" title="Putar kiri (Q)" aria-label="Putar kiri" onClick={() => adegan.current?.putarBy(Math.PI / 4)}><Ikon n="rotate-ccw" /></button>
+            <button type="button" title="Putar kanan (E)" aria-label="Putar kanan" onClick={() => adegan.current?.putarBy(-Math.PI / 4)}><Ikon n="rotate-cw" /></button>
+          </div>
+          <div className="ka-petunjuk">
+            <span className="desk">seret = geser · klik kanan + seret = putar · scroll = zoom · klik ganda ruangan = masuk · WASD / Q E</span>
+            <span className="hp">1 jari = geser · 2 jari = zoom &amp; putar · ketuk ganda = dekati</span>
+          </div>
         </div>
       </div>
       <aside className="card ka-panel">

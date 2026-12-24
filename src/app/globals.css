@@ -1175,7 +1175,6 @@ td.r,th.r{text-align:right}
 @media (max-width:760px){
   .ka-grid{grid-template-columns:1fr}.ka-grid>.ka-panel{max-height:none}
   .ka-kanvas{height:62vh;min-height:380px}
-  .ka-petunjuk{display:none}
   .ka-editor{grid-template-columns:1fr}.ka-pratinjau{height:220px}
 }
 .ka-jauh2 .ka-ruang b{max-width:84px;overflow:hidden;text-overflow:ellipsis}
@@ -1204,3 +1203,15 @@ html.ka-kunci,html.ka-kunci body{overflow:hidden}
   .ka-penuh .ka-grid>.ka-panel:last-child{display:none}
   .ka-penuh .ka-kontrol .seg{display:none}
 }
+/* Kantor AI: kursor & tombol navigasi peta */
+.ka-kanvas canvas{cursor:grab}.ka-kanvas canvas.tunjuk{cursor:pointer}.ka-kanvas canvas.seret{cursor:grabbing}
+.ka-navigasi{position:absolute;right:12px;bottom:12px;z-index:3;display:flex;flex-direction:column;gap:6px}
+.ka-navigasi button{width:38px;height:38px;display:grid;place-items:center;border-radius:11px;border:1px solid var(--glass-line);background:var(--glass);backdrop-filter:blur(8px);color:var(--ink);cursor:pointer;box-shadow:var(--shadow-sm)}
+.ka-navigasi button:hover{color:var(--sky);border-color:var(--primary-line)}
+.ka-navigasi .ik{width:17px;height:17px}
+.ka-penuh .ka-navigasi{right:296px}
+.ka-petunjuk .hp{display:none}
+@media (hover:none),(max-width:760px){.ka-petunjuk .desk{display:none}.ka-petunjuk .hp{display:inline}}
+@media (max-width:1180px){.ka-penuh .ka-navigasi{right:12px}}
+@media (max-width:760px){.ka-penuh .ka-petunjuk{display:none}.ka-penuh .ka-navigasi{bottom:96px}}
+.ka-kanvas{user-select:none;-webkit-user-select:none}

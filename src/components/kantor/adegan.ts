@@ -90,7 +90,17 @@ export class Adegan {
 
     this.cam = new THREE.OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, -500, 1000);
     this.kontrol = new OrbitControls(this.cam, this.renderer.domElement);
-    Object.assign(this.kontrol, { enableDamping: true, dampingFactor: 0.08, maxPolarAngle: Math.PI * 0.44, minPolarAngle: 0.15, minZoom: 2, maxZoom: 120, screenSpacePanning: true });
+    /* kontrol bergaya game kota 3D:
+       seret kiri = geser peta · seret kanan = putar & miringkan (terbatas) · scroll = zoom ke arah kursor
+       layar sentuh: 1 jari geser · 2 jari cubit zoom + putar. Zoom-out paling jauh = seluruh peta, geser dibatasi di area peta. */
+    Object.assign(this.kontrol, {
+      enableDamping: true, dampingFactor: 0.12, screenSpacePanning: false, zoomToCursor: true, zoomSpeed: 1.4, panSpeed: 1.1, rotateSpeed: 0.6,
+      minPolarAngle: 0.38, maxPolarAngle: 1.02, minZoom: 6, maxZoom: 95,
+      mouseButtons: { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE },
+      touches: { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE },
+    });
+    this.kontrol.addEventListener('start', () => { this.animFokus = null; this.renderer.domElement.classList.add('seret'); });
+    this.kontrol.addEventListener('end', () => this.renderer.domElement.classList.remove('seret'));
     this.kontrol.addEventListener('change', () => this.tandaiJarak());
 
     this.hemi = new THREE.HemisphereLight('#ffffff', '#b7c4d6', 2.3);
@@ -108,6 +118,9 @@ export class Adegan {
     el.addEventListener('pointerdown', this.saatTekan);
     el.addEventListener('pointerup', this.saatLepas);
     el.addEventListener('pointermove', this.saatGerak);
+    el.addEventListener('dblclick', this.saatKlikGanda);
+    el.addEventListener('contextmenu', this.tolakMenu);
+    window.addEventListener('keydown', this.saatTombol);
     this.setTema('terang');
     this.putar();
   }
@@ -230,7 +243,7 @@ export class Adegan {
   private isiRuang(r: Ruang) {
     const lantaiW = campur(r.warna, this.tema === 'gelap' ? '#0f172a' : '#ffffff', this.tema === 'gelap' ? 0.78 : 0.86);
     const karpet = this.kotak(r.x1 - r.x0 - 0.5, 0.025, r.z1 - r.z0 - 0.5, new THREE.MeshLambertMaterial({ color: lantaiW }), (r.x0 + r.x1) / 2, 0.02, (r.z0 + r.z1) / 2, this.gedung, false, true);
-    karpet.userData.warnaDivisi = r.warna;
+    karpet.userData.warnaDivisi = r.warna; karpet.userData.ruang = r.nama;
     const tinggi = 2.0, x0 = r.x0, x1 = r.x1;
     // dinding kaca samping & depan (pintu di tengah sisi koridor)
     for (const x of [x0, x1]) this.dindingKaca(x, r.z0, x, r.z1, tinggi);
@@ -655,6 +668,7 @@ export class Adegan {
     }
     const w = this.wadah.clientWidth || 800, h = this.wadah.clientHeight || 500;
     const zoom = Math.min(w / (bx - ax), (h - 70) / (by - ay)) * 0.97;
+    this.kontrol.minZoom = zoom * 0.9; this.kontrol.maxZoom = Math.max(95, zoom * 4);
     const tengah = new THREE.Vector3((ax + bx) / 2, (ay + by) / 2 - 12 / zoom, 0).applyMatrix4(cam.matrixWorld);
     const target = tengah.clone().sub(arah.clone().normalize().multiplyScalar(tengah.clone().sub(pusat).dot(arah.clone().normalize())));
     if (langsung) {
@@ -666,9 +680,28 @@ export class Adegan {
     this.kontrol.update(); this.tandaiJarak();
   }
   private fokus(p: THREE.Vector3, zoom: number) {
-    const geser = p.clone().sub(this.kontrol.target);
-    this.animFokus = { dari: this.kontrol.target.clone(), ke: p.clone(), zDari: this.cam.zoom, zKe: zoom, t: 0 };
-    this.cam.position.add(geser.multiplyScalar(0));
+    zoom = Math.min(this.kontrol.maxZoom, Math.max(this.kontrol.minZoom, zoom));
+    this.animFokus = { dari: this.kontrol.target.clone(), ke: new THREE.Vector3(p.x, 0, p.z), zDari: this.cam.zoom, zKe: zoom, t: 0 };
+  }
+  /* tombol di layar & keyboard */
+  zoomBy(f: number) { this.fokus(this.kontrol.target, this.cam.zoom * f); }
+  putarBy(sudut: number) {
+    const t = this.kontrol.target, v = this.cam.position.clone().sub(t).applyAxisAngle(new THREE.Vector3(0, 1, 0), sudut);
+    this.animPutar = { dari: this.cam.position.clone().sub(t), ke: v, t: 0 };
+  }
+  private animPutar: { dari: THREE.Vector3; ke: THREE.Vector3; t: number } | null = null;
+  private geserBy(dx: number, dz: number) {
+    // geser relatif arah pandang kamera, besarnya mengikuti zoom
+    const maju = new THREE.Vector3(); this.cam.getWorldDirection(maju); maju.y = 0; maju.normalize();
+    const kanan = new THREE.Vector3().crossVectors(maju, new THREE.Vector3(0, 1, 0)).normalize();
+    const s = 260 / this.cam.zoom, d = kanan.multiplyScalar(dx * s).add(maju.multiplyScalar(dz * s));
+    this.kontrol.target.add(d); this.cam.position.add(d);
+  }
+  private batasiGeser() {
+    // pusat pandang tidak boleh keluar dari area peta
+    const L = this.luasLuar, zn = Math.min(this.batas.zn, L.z0), t = this.kontrol.target;
+    const x = Math.min(L.x1, Math.max(L.x0, t.x)), z = Math.min(L.z1, Math.max(zn, t.z));
+    if (x !== t.x || z !== t.z || t.y !== 0) { const d = new THREE.Vector3(x - t.x, -t.y, z - t.z); t.add(d); this.cam.position.add(d); }
   }
   fokusDivisi(nama: string) {
     const r = this.ruang.find((x) => x.nama === nama); if (!r) return;
@@ -693,7 +726,33 @@ export class Adegan {
     const id = this.kena(ev);
     this.pilih(id, id != null);
   };
-  private saatGerak = (ev: PointerEvent) => { if (ev.buttons) return; this.renderer.domElement.style.cursor = this.kena(ev) != null ? 'pointer' : ''; };
+  private tolakMenu = (ev: Event) => ev.preventDefault();
+  private saatKlikGanda = (ev: MouseEvent) => {
+    // klik ganda: karakter = detail; lantai ruangan = zoom ke ruangan; tempat lain = zoom ke titik itu
+    const id = this.kena(ev as PointerEvent); if (id != null) return;
+    const b = this.renderer.domElement.getBoundingClientRect();
+    this.ray.setFromCamera(new THREE.Vector2(((ev.clientX - b.left) / b.width) * 2 - 1, -((ev.clientY - b.top) / b.height) * 2 + 1), this.cam);
+    const hit = this.ray.intersectObjects(this.gedung.children, false).find((h) => h.object.userData.ruang);
+    if (hit) { this.fokusDivisi(hit.object.userData.ruang); return; }
+    const titik = new THREE.Vector3();
+    if (this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), titik)) this.fokus(titik, this.cam.zoom * 1.8);
+  };
+  private saatTombol = (ev: KeyboardEvent) => {
+    const el = ev.target as HTMLElement;
+    if (ev.ctrlKey || ev.metaKey || ev.altKey || /INPUT|TEXTAREA|SELECT/.test(el?.tagName ?? '') || el?.isContentEditable || document.querySelector('.mask')) return;
+    if (!this.wadah.isConnected || !this.wadah.offsetParent && !document.fullscreenElement) return;
+    const k = ev.key.toLowerCase(), g = 0.35;
+    const aksi: Record<string, () => void> = {
+      arrowleft: () => this.geserBy(-g, 0), a: () => this.geserBy(-g, 0), arrowright: () => this.geserBy(g, 0), d: () => this.geserBy(g, 0),
+      arrowup: () => this.geserBy(0, g), w: () => this.geserBy(0, g), arrowdown: () => this.geserBy(0, -g), s: () => this.geserBy(0, -g),
+      q: () => this.putarBy(Math.PI / 4), e: () => this.putarBy(-Math.PI / 4),
+      '+': () => this.zoomBy(1.35), '=': () => this.zoomBy(1.35), '-': () => this.zoomBy(1 / 1.35),
+      r: () => this.sudutAwal(),
+    };
+    const f = aksi[k]; if (!f) return;
+    ev.preventDefault(); f();
+  };
+  private saatGerak = (ev: PointerEvent) => { if (ev.buttons) return; this.renderer.domElement.classList.toggle('tunjuk', this.kena(ev) != null); };
   private kena(ev: PointerEvent): number | null {
     const b = this.renderer.domElement.getBoundingClientRect();
     this.ray.setFromCamera(new THREE.Vector2(((ev.clientX - b.left) / b.width) * 2 - 1, -((ev.clientY - b.top) / b.height) * 2 + 1), this.cam);
@@ -720,6 +779,13 @@ export class Adegan {
       this.cam.zoom = a.zDari + (a.zKe - a.zDari) * s; this.cam.updateProjectionMatrix();
       if (a.t >= 1) this.animFokus = null;
     }
+    if (this.animPutar) {
+      const a = this.animPutar; a.t = Math.min(1, a.t + dt / 0.45); const k = a.t * a.t * (3 - 2 * a.t);
+      const sd = Math.atan2(a.ke.x, a.ke.z) - Math.atan2(a.dari.x, a.dari.z), sudut = Math.atan2(Math.sin(sd), Math.cos(sd)) * k;
+      this.cam.position.copy(this.kontrol.target).add(a.dari.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), sudut));
+      if (a.t >= 1) this.animPutar = null;
+    }
+    this.batasiGeser();
     this.kontrol.update();
     if (this.dataTerakhir) this.jadwal(t);
     for (const e of this.ent.values()) {
@@ -754,6 +820,7 @@ export class Adegan {
     this.ro.disconnect();
     const el = this.renderer.domElement;
     el.removeEventListener('pointerdown', this.saatTekan); el.removeEventListener('pointerup', this.saatLepas); el.removeEventListener('pointermove', this.saatGerak);
+    el.removeEventListener('dblclick', this.saatKlikGanda); el.removeEventListener('contextmenu', this.tolakMenu); window.removeEventListener('keydown', this.saatTombol);
     this.kontrol.dispose();
     this.scene.traverse((o) => { if (o instanceof CSS2DObject) o.element.remove(); });
     this.tv?.tekstur.dispose();
