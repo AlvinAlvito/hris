@@ -7,10 +7,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-import { avatarBawaan, bahan, Karakter, lengkapiAvatar, type Avatar } from './karakter';
+import { avatarBawaan, bahan, Karakter, lengkapiAvatar, type Avatar, type Suasana } from './karakter';
 
 export type Karyawan = { id: number; nama: string; divisi: string; jabatan: string; leader: boolean; status: string; ket: string;
-  masuk: string; pulang: string; telat: boolean; avatar: Partial<Avatar> | null; saya: boolean };
+  masuk: string; pulang: string; telat: boolean; avatar: Partial<Avatar> | null; saya: boolean; beban: string; util: number | null };
+export const SUASANA_BEBAN: Record<string, Suasana> = { optimal: 'senang', overload: 'stres', underload: 'sedih' };
 export type DataKantor = { tanggal: string; jam: string; karyawan: Karyawan[]; aktivitas: { id: number; nama: string; jam: string; teks: string; jenis: string }[]; bolehUbahSemua: boolean };
 export type Tema = 'terang' | 'gelap';
 
@@ -30,7 +31,7 @@ type V = { x: number; z: number };
 type Ruang = { nama: string; warna: string; anggota: Karyawan[]; x0: number; x1: number; z0: number; z1: number; utara: boolean; pintu: V;
   kursi: (V & { mejaX: number; mejaZ: number })[]; label?: HTMLDivElement; layar: THREE.Mesh[] };
 type Ent = { k: Karakter; d: Karyawan; el: HTMLDivElement; lbl: CSS2DObject; kunci: string;
-  jalur: V[] | null; saatTiba: (() => void) | null; tunggu: number; kegiatan: '' | 'rapat' | 'kopi' | 'masuk'; tempat: string; mobil?: THREE.Group; mobilLaju?: number; mobilArah?: number };
+  jalur: V[] | null; saatTiba: (() => void) | null; tunggu: number; kegiatan: '' | 'rapat' | 'kopi' | 'masuk' | 'diskusi'; tempat: string; mobil?: THREE.Group; mobilLaju?: number; mobilArah?: number };
 
 const UNIT = new THREE.BoxGeometry(1, 1, 1), SIL = new THREE.CylinderGeometry(1, 1, 1, 20), BOLA = new THREE.SphereGeometry(1, 14, 10), KERUCUT = new THREE.ConeGeometry(1, 1, 4);
 const campur = (a: string, b: string, t: number) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString();
@@ -74,7 +75,7 @@ export class Adegan {
   private dataTerakhir: DataKantor | null = null;
   private warnaDivisi = new Map<string, string>();
 
-  constructor(private wadah: HTMLElement, private opsi: { saatPilih: (id: number | null) => void; saatAktivitas: (teks: string) => void }) {
+  constructor(private wadah: HTMLElement, private opsi: { saatPilih: (id: number | null) => void; saatAktivitas: (teks: string, jenis?: string) => void }) {
     const w = wadah.clientWidth || 800, h = wadah.clientHeight || 500;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
@@ -145,6 +146,7 @@ export class Adegan {
       if (!e) e = this.buatEnt(k, av, kunci);
       else if (e.kunci !== kunci) { e.k.ubahAvatar(av); e.kunci = kunci; }
       e.d = k;
+      e.k.setSuasana(k.status === 'kantor' || k.status === 'wfh' ? SUASANA_BEBAN[k.beban] ?? '' : '');
       this.isiLabel(e);
       const dariLuar = lama === 'belum' && k.status === 'kantor' && !baru;
       this.tempatkan(e, dariLuar);
@@ -168,10 +170,10 @@ export class Adegan {
     this.ent.set(d.id, e);
     return e;
   }
-  private lepasEnt(e: Ent) { e.lbl.removeFromParent(); e.el.remove(); e.k.root.removeFromParent(); e.mobil?.removeFromParent(); }
+  private lepasEnt(e: Ent) { e.lbl.removeFromParent(); e.el.remove(); e.k.emoteEl.remove(); e.k.root.removeFromParent(); e.mobil?.removeFromParent(); }
   private isiLabel(e: Ent) {
     const d = e.d, [ts, warna] = LABEL_STATUS[d.status] ?? ['', '#94a3b8'];
-    const bawah = d.status === 'kantor' ? (e.kegiatan === 'rapat' ? 'Rapat leader' : e.kegiatan === 'kopi' ? 'Ambil kopi' : d.divisi)
+    const bawah = d.status === 'kantor' ? (e.kegiatan === 'rapat' ? 'Rapat leader' : e.kegiatan === 'kopi' ? 'Ambil kopi' : e.kegiatan === 'diskusi' ? 'Diskusi' : d.divisi)
       : d.status === 'dlk' && d.ket ? `Dinas · ${d.ket}` : `${ts} · ${d.divisi}`;
     e.el.innerHTML = `<i style="background:${warna}"></i><b>${esc(namaPendek(d.nama))}</b><span>${esc(bawah)}</span>`;
     e.el.classList.toggle('saya', d.saya);
@@ -524,6 +526,7 @@ export class Adegan {
       const xr = this.batas.xr, mx = xr + MEET / 2;
       for (const id of this.rapat.ids) {
         const e = this.ent.get(id); if (!e || e.kegiatan !== 'rapat') continue;
+        e.k.bicara = false; e.k.emotePaksa = '';
         const m = this.kursiOf(id); if (!m) { e.kegiatan = ''; continue; }
         const p = e.k.root.position, kiri = p.x < mx;
         const keluar = kiri ? [{ x: mx - 2.1, z: p.z }] : [{ x: mx + 2.1, z: p.z }, { x: mx + 2.1, z: -4 }, { x: mx - 2.1, z: -4 }];
@@ -535,6 +538,15 @@ export class Adegan {
       this.rapat = null; this.rapatBerikut = t + RAPAT_JEDA;
       this.gambarTv(); this.perbaruiPapan();
     }
+    // rapat: leader bergiliran berbicara
+    if (this.rapat && t >= this.giliranBerikut) {
+      this.giliranBerikut = t + 3 + Math.random() * 2;
+      const hadir = this.rapat.ids.map((id) => this.ent.get(id)).filter((e): e is Ent => !!e && e.tempat === 'rapat');
+      hadir.forEach((e) => { e.k.bicara = false; e.k.emotePaksa = ''; });
+      const pembicara = hadir[Math.floor(Math.random() * hadir.length)];
+      if (pembicara) { pembicara.k.bicara = true; pembicara.k.emotePaksa = '💬'; }
+    }
+    if (t >= this.diskusiBerikut) { this.diskusiBerikut = t + 22 + Math.random() * 20; this.mulaiDiskusi(t); }
     if (t >= this.kopiBerikut) {
       this.kopiBerikut = t + 45 + Math.random() * 40;
       const calon = [...this.ent.values()].filter((e) => e.d.status === 'kantor' && e.tempat === 'meja' && !e.kegiatan);
@@ -550,6 +562,54 @@ export class Adegan {
         });
       }
     }
+  }
+
+  /* ---------------- diskusi: satu karyawan mendatangi meja rekan (sedivisi atau antar divisi) ---------------- */
+  private giliranBerikut = 0;
+  private diskusiBerikut = 12;
+  private nDiskusi = 0;
+  private selang = new Set<ReturnType<typeof setInterval>>();
+  private mulaiDiskusi(t: number) {
+    if (this.nDiskusi >= 2) return;
+    const bebas = [...this.ent.values()].filter((e) => e.d.status === 'kantor' && e.tempat === 'meja' && !e.kegiatan && !e.jalur);
+    if (bebas.length < 2) return;
+    const a = bebas[Math.floor(Math.random() * bebas.length)];
+    const sama = bebas.filter((e) => e !== a && e.d.divisi === a.d.divisi), lain = bebas.filter((e) => e !== a && e.d.divisi !== a.d.divisi);
+    const kolam = (Math.random() < 0.6 && sama.length) || !lain.length ? sama : lain;
+    const b = kolam[Math.floor(Math.random() * kolam.length)];
+    const ma = a && this.kursiOf(a.d.id), mb = b && this.kursiOf(b.d.id);
+    if (!a || !b || !ma || !mb) return;
+    const berdiri = { x: mb.k.x + 0.78, z: mb.k.z }, lorongB = mb.k.mejaX + DX / 2, lorongA = ma.k.mejaX + DX / 2;
+    const keB = [{ x: lorongB, z: mb.k.z - 0.85 }, { x: berdiri.x, z: mb.k.z - 0.85 }, berdiri];
+    const jalur = ma.r === mb.r
+      ? [{ x: ma.k.x, z: ma.k.z }, { x: lorongA, z: ma.k.z }, { x: lorongA, z: mb.k.z - 0.85 }, ...keB.slice(1)]
+      : [{ x: ma.k.x, z: ma.k.z }, ...this.jalurKeKoridor(ma.r, ma.k), { x: mb.r.pintu.x, z: 0 }, { x: mb.r.pintu.x, z: mb.r.pintu.z },
+        { x: lorongB, z: mb.r.utara ? mb.r.pintu.z - 0.7 : mb.r.pintu.z + 0.7 }, ...keB];
+    a.kegiatan = 'diskusi'; b.kegiatan = 'diskusi'; this.nDiskusi++;
+    this.isiLabel(b);
+    const antar = ma.r !== mb.r;
+    this.opsi.saatAktivitas(`${namaPendek(a.d.nama)} (${a.d.divisi}) ${antar ? 'berdiskusi lintas divisi dengan' : 'berdiskusi dengan rekan'} ${namaPendek(b.d.nama)}${antar ? ` (${b.d.divisi})` : ''}`, 'diskusi');
+    this.jalan(a, jalur, () => {
+      const hadap = (dari: V, ke: V) => Math.atan2(ke.x - dari.x, ke.z - dari.z);
+      a.k.root.rotation.y = hadap(berdiri, mb.k); a.k.pose = 'berdiri'; a.tempat = 'diskusi';
+      b.k.root.rotation.y = hadap(mb.k, berdiri); b.k.pose = 'duduk';
+      for (const e of [a, b]) { e.k.bicara = true; e.k.emotePaksa = '💬'; this.isiLabel(e); }
+      // bergantian bicara, lalu kembali ke meja
+      let giliran = 0;
+      const tukar = () => { giliran++; a.k.bicara = giliran % 2 === 0; b.k.bicara = !a.k.bicara; };
+      a.tunggu = 14 + Math.random() * 8;
+      const selang = setInterval(tukar, 2600); this.selang.add(selang);
+      a.saatTiba = () => {
+        clearInterval(selang); this.selang.delete(selang);
+        for (const e of [a, b]) { e.k.bicara = false; e.k.emotePaksa = ''; }
+        b.kegiatan = ''; if (b.d.status === 'kantor' && !b.jalur) this.duduk(b, mb.k); else b.k.root.rotation.y = 0;
+        const pulang = ma.r === mb.r
+          ? [berdiri, { x: berdiri.x, z: mb.k.z - 0.85 }, { x: lorongA, z: mb.k.z - 0.85 }, { x: lorongA, z: ma.k.z }, { x: ma.k.x, z: ma.k.z }]
+          : [berdiri, ...[...keB].reverse().slice(1), { x: lorongB, z: mb.r.utara ? mb.r.pintu.z - 0.7 : mb.r.pintu.z + 0.7 }, { x: mb.r.pintu.x, z: mb.r.pintu.z }, { x: mb.r.pintu.x, z: 0 }, ...this.jalurKeMeja(ma.r, ma.k)];
+        this.jalan(a, pulang, () => { a.kegiatan = ''; this.nDiskusi = Math.max(0, this.nDiskusi - 1); if (a.d.status === 'kantor') this.duduk(a, ma.k); });
+      };
+    });
+    void t;
   }
 
   /* ---------------- papan nama & TV ---------------- */
@@ -817,6 +877,7 @@ export class Adegan {
 
   hancurkan() {
     cancelAnimationFrame(this.raf);
+    for (const x of this.selang) clearInterval(x);
     this.ro.disconnect();
     const el = this.renderer.domElement;
     el.removeEventListener('pointerdown', this.saatTekan); el.removeEventListener('pointerup', this.saatLepas); el.removeEventListener('pointermove', this.saatGerak);

@@ -3,7 +3,8 @@
    tanpa keterangan rinci. Tampilan karakter bisa diubah pemiliknya sendiri, atau oleh HC / Super Admin. */
 import { exec, q, q1, type Baris } from '@/lib/db';
 import { gagal, i } from '@/lib/http';
-import { inList, logAksi, need } from '@/lib/aturan';
+import { idBawahan, inList, isAdminUp, isAtasanRole, logAksi, need } from '@/lib/aturan';
+import { periode, ringkasBeban } from '@/lib/logKerja';
 import { statusHarian } from '@/lib/statusHarian';
 import { jamWIB, tglWIB } from '@/lib/waktu';
 import type { KumpulanAksi } from '../daftar';
@@ -24,6 +25,21 @@ function rapikanAvatar(v: unknown): Record<string, string | number> {
   return o;
 }
 
+/* beban kerja minggu berjalan (rumus sama dengan menu Beban Kerja) → ekspresi karakter.
+   Disimpan sementara 3 menit agar peta yang dibuka banyak orang tidak menghitung ulang terus-menerus. */
+let simpanBeban: { kunci: string; waktu: number; data: Map<number, { status: string; util: number | null }> } | null = null;
+async function bebanMingguIni(ids: number[]) {
+  const p = periode('minggu', tglWIB()), kunci = p.dari + ':' + ids.join(',');
+  if (simpanBeban && simpanBeban.kunci === kunci && Date.now() - simpanBeban.waktu < 180000) return simpanBeban.data;
+  const data = new Map<number, { status: string; util: number | null }>();
+  if (ids.length) {
+    const users = await q(`SELECT * FROM users WHERE id IN (${inList(ids)})`);
+    for (const r of await ringkasBeban(users, p.dari, p.sampai)) data.set(Number(r.userId), { status: r.status, util: r.utilisasi });
+  }
+  simpanBeban = { kunci, waktu: Date.now(), data };
+  return data;
+}
+
 export const aksiKantor: KumpulanAksi = {
   async kantor_data() {
     const me = await need();
@@ -42,6 +58,9 @@ export const aksiKantor: KumpulanAksi = {
     const avatar = new Map((await q(`SELECT user_id, data FROM avatar_karyawan WHERE user_id IN (${ids})`)).map((r) => {
       try { return [Number(r.user_id), rapikanAvatar(JSON.parse(String(r.data)))]; } catch { return [Number(r.user_id), {}]; }
     }));
+    // ekspresi (senang / stres / sedih) terlihat oleh semua; angka utilisasi hanya untuk HC, pimpinan, dan atasan langsung
+    const beban = await bebanMingguIni(users.filter((u) => u.role !== 'direktur').map((u) => Number(u.id)));
+    const bolehAngka = isAdminUp(me) ? null : isAtasanRole(me) ? new Set(await idBawahan(me.id)) : new Set<number>();
     const karyawan = users.map((u) => {
       const uid = Number(u.id), a = abs.get(uid), k = ket.get(uid), s = st[uid]?.[hariIni] ?? 'belum';
       let status = 'belum', ketStatus = '';
@@ -61,7 +80,9 @@ export const aksiKantor: KumpulanAksi = {
       const leader = u.role === 'atasan' || u.role === 'direktur' || ['supervisor', 'manager', 'direktur'].includes(String(u.level_jabatan ?? '')) || POLA_LEADER.test(String(u.jabatan ?? ''));
       return { id: uid, nama: u.nama, divisi: String(u.dept ?? '').trim() || 'Lainnya', jabatan: u.jabatan ?? '', leader, status, ket: ketStatus,
         masuk: a?.in_time ? String(a.in_time).slice(0, 5) : '', pulang: a?.out_time ? String(a.out_time).slice(0, 5) : '', telat: a?.terlambat === 1,
-        avatar: avatar.get(uid) ?? null, saya: uid === me.id };
+        avatar: avatar.get(uid) ?? null, saya: uid === me.id,
+        beban: beban.get(uid)?.status ?? '',
+        util: uid === me.id || bolehAngka === null || bolehAngka.has(uid) ? beban.get(uid)?.util ?? null : null };
     });
     // aktivitas hari ini: absen masuk / pulang terbaru (tanpa lokasi atau foto)
     const aktivitas: Baris[] = [];

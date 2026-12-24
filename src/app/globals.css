@@ -1215,3 +1215,19 @@ html.ka-kunci,html.ka-kunci body{overflow:hidden}
 @media (max-width:1180px){.ka-penuh .ka-navigasi{right:12px}}
 @media (max-width:760px){.ka-penuh .ka-petunjuk{display:none}.ka-penuh .ka-navigasi{bottom:96px}}
 .ka-kanvas{user-select:none;-webkit-user-select:none}
+.ka-kabar.diskusi>i{background:var(--primary-soft);color:var(--primary)}
+/* balon ekspresi karakter (beban kerja) & diskusi */
+.ka-emote{font-size:17px;line-height:1;padding:3px 4px;border-radius:12px 12px 12px 3px;background:rgba(255,255,255,.95);box-shadow:0 2px 8px rgba(14,42,85,.25);pointer-events:none;
+  font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif;animation:ka-melayang 2.4s ease-in-out infinite}
+.ka-emote.stres{background:#fee2e2;box-shadow:0 0 0 2px #ef4444,0 0 14px rgba(239,68,68,.65);animation:ka-gemetar .35s linear infinite}
+.ka-emote.sedih{background:#dbeafe;box-shadow:0 0 0 2px #60a5fa;animation:ka-lesu 3.2s ease-in-out infinite}
+.ka-emote.senang{background:#dcfce7;box-shadow:0 0 0 2px #22c55e;animation:ka-lompat 1.1s ease-in-out infinite}
+.ka-emote.bicara{background:#fff;box-shadow:0 0 0 2px #3aa0e6,0 2px 8px rgba(14,42,85,.25);animation:ka-melayang 1s ease-in-out infinite}
+.ka-gelap .ka-emote{filter:brightness(.95)}
+.ka-jauh2 .ka-emote{font-size:11px;padding:1px 2px}
+@keyframes ka-melayang{50%{translate:0 -4px}}
+@keyframes ka-lompat{0%,100%{translate:0 0}40%{translate:0 -7px}}
+@keyframes ka-gemetar{0%{translate:0 0}25%{translate:-1.5px 1px}50%{translate:1.5px -1px}75%{translate:-1px -1px}}
+@keyframes ka-lesu{50%{translate:0 3px;opacity:.8}}
+.ka-emote{margin-left:58px;margin-top:18px}
+.ka-jauh .ka-emote{margin-left:0;margin-top:0}

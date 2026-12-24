@@ -2,10 +2,13 @@
    dan bisa dikustom: warna kulit, gaya & warna rambut (termasuk hijab), warna baju & celana, aksesori, tinggi badan.
    Pose: berdiri · duduk · mengetik · jalan · tidur. */
 import * as THREE from 'three';
+import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 
 export type Avatar = { kulit: string; rambut: string; warnaRambut: string; baju: string; celana: string; aksesori: string; tinggi: number };
 export type Pose = 'berdiri' | 'duduk' | 'mengetik' | 'jalan' | 'tidur';
-
+/* ekspresi dari beban kerja minggu ini: optimal = senang, overload = stres, underload = sedih/bosan */
+export type Suasana = '' | 'senang' | 'stres' | 'sedih';
+const EMOTE: Record<string, string[]> = { senang: ['😊', '🎵', '✨', '😄'], stres: ['💢', '😵‍💫', '🔥', '😫'], sedih: ['😔', '🌧️', '💤', '😞'] };
 export const PILIHAN_KULIT = ['#f8dcc0', '#efc49c', '#dca978', '#c18a5a', '#9a6440', '#6b4428'];
 export const PILIHAN_RAMBUT = ['#1c1917', '#3b2a1e', '#5a3a22', '#8b5a2b', '#c08a4a', '#e0c07a', '#9ca3af', '#f5f5f4'];
 export const PILIHAN_HIJAB = ['#1e3a5f', '#0f766e', '#7c2d43', '#a16207', '#e7dcc8', '#6d28d9', '#be185d', '#111827', '#475569', '#f8fafc'];
@@ -49,6 +52,7 @@ const G = {
   cincin: () => bentuk('cincin', () => new THREE.TorusGeometry(0.052, 0.012, 6, 16)),
   silinder: () => bentuk('silinder', () => new THREE.CylinderGeometry(1, 1, 1, 18)),
   busur: () => bentuk('busur', () => new THREE.TorusGeometry(0.3, 0.022, 6, 20, Math.PI)),
+  senyum: () => bentuk('senyum', () => new THREE.TorusGeometry(0.06, 0.014, 6, 14, Math.PI)),
 };
 function jala(g: THREE.BufferGeometry, m: THREE.Material, bayangan = true) {
   const x = new THREE.Mesh(g, m); x.castShadow = bayangan; return x;
@@ -61,13 +65,24 @@ export class Karakter {
   private lenganK = new THREE.Group(); private lenganKa = new THREE.Group();
   private kepala = new THREE.Group();
   pose: Pose = 'berdiri';
+  suasana: Suasana = '';
+  bicara = false;                     // sedang mengobrol: tangan bergerak, kepala mengangguk, balon 💬
+  emotePaksa = '';                    // emote sementara dari adegan (mis. 💬 saat diskusi), mengalahkan emote suasana
+  emoteEl = document.createElement('div');           // balon emoji (HTML, ukuran tetap di layar)
+  private emote: CSS2DObject;
+  private emoteKini = '';
+  private keringat = new THREE.Group();
   private fase = Math.random() * 10;
   private tengok = 0; private tengokTarget = 0; private tengokWaktu = 0;
 
   constructor(public avatar: Avatar) {
     this.root.add(this.badan);
+    this.emoteEl.className = 'ka-emote';
+    this.emote = new CSS2DObject(this.emoteEl); this.emote.position.set(0.5, 1.5, 0); this.emote.visible = false;
+    this.root.add(this.emote);
     this.bangun();
   }
+  setSuasana(s: Suasana) { if (s !== this.suasana) { this.suasana = s; this.bangun(); } }
   /* bangun ulang bagian tubuh sesuai avatar (dipanggil juga saat tampilan diubah) */
   bangun() {
     const a = this.avatar;
@@ -88,17 +103,20 @@ export class Karakter {
       this.badan.add(l);
     }
     this.kepala.position.y = 0.93;
-    const kp = jala(G.kepala(), kulit); kp.position.y = 0.26; this.kepala.add(kp);
+    // wajah memerah saat stres
+    const wajahM = this.suasana === 'stres' ? bahan(a.kulit, '#7a1212') : kulit;
+    const kp = jala(G.kepala(), wajahM); kp.position.y = 0.26; this.kepala.add(kp);
     const hijab = a.rambut === 'hijab';
     for (const x of [-0.09, 0.09]) {
       const m = jala(G.mata(), bahan('#111827'), false); m.position.set(x, 0.27, hijab ? 0.262 : 0.25); this.kepala.add(m);
     }
-    const pipi = bahan('#f9a8a8');
+    const pipi = bahan(this.suasana === 'senang' ? '#fb7185' : this.suasana === 'stres' ? '#ef4444' : '#f9a8a8');
     for (const x of [-0.15, 0.15]) {
       const p = jala(G.bola(), pipi, false); p.scale.set(0.035, 0.022, 0.01); p.position.set(x, 0.2, hijab ? 0.252 : 0.235); this.kepala.add(p);
     }
-    this.rambut(rambut, kulit);
+    this.rambut(rambut, wajahM);
     this.aksesori();
+    this.mulut(hijab);
     this.badan.add(this.kepala);
     this.root.scale.setScalar(a.tinggi || 1);
   }
@@ -143,6 +161,25 @@ export class Karakter {
       const mic = jala(G.kotak(), m, false); mic.scale.set(0.015, 0.015, 0.18); mic.position.set(-0.27, 0.2, 0.1); mic.rotation.y = 0.5; k.add(mic);
     }
   }
+  /* mulut & tetesan: senyum (senang), cemberut (sedih/stres), datar (biasa) */
+  private mulut(hijab: boolean) {
+    const k = this.kepala, z = hijab ? 0.27 : 0.252, gelap = bahan('#7f1d1d'), su = this.suasana;
+    if (su === 'senang' || su === 'sedih' || su === 'stres') {
+      const m = jala(G.senyum(), gelap, false); m.position.set(0, su === 'senang' ? 0.17 : 0.12, z);
+      if (su === 'senang') m.rotation.z = Math.PI;      // busur bawah = senyum
+      if (su === 'stres') m.scale.set(0.8, 0.6, 1);
+      k.add(m);
+    } else { const m = jala(G.kotak(), gelap, false); m.scale.set(0.07, 0.014, 0.01); m.position.set(0, 0.14, z); k.add(m); }
+    this.keringat.clear();
+    if (su === 'stres') {
+      const t = jala(G.bola(), bahan('#7dd3fc', '#0ea5e9'), false); t.scale.set(0.035, 0.05, 0.035); t.position.set(0.25, 0.4, 0.12); this.keringat.add(t);
+      const t2 = t.clone(); t2.position.set(-0.26, 0.33, 0.1); this.keringat.add(t2);
+    }
+    if (su === 'sedih') for (const x of [-0.09, 0.09]) {
+      const t = jala(G.bola(), bahan('#93c5fd', '#3b82f6'), false); t.scale.set(0.02, 0.032, 0.02); t.position.set(x, 0.2, z + 0.005); this.keringat.add(t);
+    }
+    k.add(this.keringat);
+  }
   ubahAvatar(a: Avatar) { this.avatar = a; this.bangun(); }
 
   /* animasi per frame; t = waktu berjalan (detik) */
@@ -180,6 +217,36 @@ export class Karakter {
       const s = Math.sin(f * 1.8) * 0.05;
       this.lenganK.rotation.set(s, 0, 0.1); this.lenganKa.rotation.set(-s, 0, -0.1);
       this.badan.position.y = Math.sin(f * 2) * 0.008;
+    }
+    // ekspresi beban kerja
+    const su = this.suasana;
+    if (su === 'senang' && p !== 'jalan' && p !== 'tidur') { this.kepala.rotation.z = Math.sin(f * 2.2) * 0.09; this.badan.position.y += Math.abs(Math.sin(f * 3)) * 0.015; }
+    if (su === 'stres' && p !== 'tidur') {
+      const ledak = Math.sin(t * 0.9 + this.fase) > 0.55;                     // sesekali menggeleng frustrasi
+      if (ledak) this.kepala.rotation.y += Math.sin(t * 22) * 0.16;
+      this.keringat.position.y = -((t * 0.25 + this.fase) % 0.25);
+      if (p === 'mengetik') { this.lenganK.rotation.x += Math.sin(f * 30) * 0.08; this.lenganKa.rotation.x += Math.sin(f * 30 + 1) * 0.08; }
+    }
+    if (su === 'sedih' && p !== 'tidur' && p !== 'jalan') {
+      this.kepala.rotation.x = 0.32;                                          // menunduk lesu
+      this.keringat.position.y = -((t * 0.12 + this.fase) % 0.16);
+      if (p === 'mengetik') { this.lenganK.rotation.x = -1.2; this.lenganKa.rotation.x = -1.2; }
+    }
+    if (this.bicara) {
+      this.kepala.rotation.x = Math.sin(t * 6 + this.fase) * 0.1;            // mengangguk
+      this.lenganKa.rotation.set(-0.9 + Math.sin(t * 5 + this.fase) * 0.35, 0, -0.35 + Math.sin(t * 3) * 0.15);
+    }
+    // balon emote: 💬 saat diskusi, selain itu bergantian sesuai suasana
+    const daftar = this.emotePaksa ? [this.emotePaksa] : su ? EMOTE[su] : [];
+    const e = daftar.length ? daftar[Math.floor((t + this.fase * 3) / 2.6) % daftar.length] : '';
+    if (e !== this.emoteKini) {
+      this.emoteKini = e; this.emote.visible = !!e;
+      this.emoteEl.textContent = e;
+      this.emoteEl.className = 'ka-emote' + (su ? ' ' + su : '') + (this.emotePaksa ? ' bicara' : '');
+    }
+    if (this.emote.visible) {
+      this.emote.position.y = p === 'tidur' ? 0.9 : 1.5;
+      this.emote.position.x = p === 'tidur' ? 0 : 0.5;
     }
   }
 }

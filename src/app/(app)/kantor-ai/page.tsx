@@ -11,6 +11,7 @@ import { avatarBawaan, lengkapiAvatar, type Avatar } from '@/components/kantor/k
 import { api } from '@/lib/klien/api';
 import { tglHari } from '@/lib/klien/format';
 
+const BEBAN: Record<string, [string, string]> = { optimal: ['Optimal 😊', '#16a34a'], overload: ['Overload 💢', '#dc2626'], underload: ['Underload 😔', '#2563eb'], belum: ['Belum mengisi', '#64748b'] };
 const URUT_STATUS = ['kantor', 'wfh', 'dlk', 'cuti', 'sakit', 'izin', 'belum', 'pulang', 'libur'];
 const jamKini = () => new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).replace('.', ':');
 type Kabar = { jam: string; teks: string; jenis: string; id?: number; nama?: string };
@@ -35,7 +36,7 @@ export default function KantorAI() {
     if (!wadah.current) return;
     let a: Adegan;
     try {
-      a = new Adegan(wadah.current, { saatPilih: setPilih, saatAktivitas: (teks) => setKabar((k) => [{ jam: jamKini(), teks, jenis: 'rapat' }, ...k].slice(0, 15)) });
+      a = new Adegan(wadah.current, { saatPilih: setPilih, saatAktivitas: (teks, jenis = 'rapat') => setKabar((k) => [{ jam: jamKini(), teks, jenis }, ...k].slice(0, 20)) });
     } catch { galat(new Error('Browser ini tidak mendukung tampilan 3D (WebGL).')); return; }
     adegan.current = a;
     if (dataRef.current) a.muat(dataRef.current);
@@ -115,12 +116,12 @@ export default function KantorAI() {
     <div className="ka-grid">
       <aside className="card ka-panel">
         <h3><Ikon n="activity" />Aktivitas langsung</h3>
-        <div className="seg ka-saring">{[['', 'Semua'], ['masuk', 'Masuk'], ['pulang', 'Pulang'], ['rapat', 'Rapat']].map(([k, t]) =>
+        <div className="seg ka-saring">{[['', 'Semua'], ['masuk', 'Masuk'], ['pulang', 'Pulang'], ['rapat', 'Rapat'], ['diskusi', 'Diskusi']].map(([k, t]) =>
           <button key={k} className={saring === k ? 'on' : ''} onClick={() => setSaring(k)}>{t}</button>)}</div>
         <div className="ka-feed">
           {!data ? <div className="skel" style={{ height: 200 }} /> : terSaring.length ? terSaring.map((x, i) => (
             <div key={i} className={'ka-kabar ' + x.jenis} onClick={() => x.id && adegan.current?.pilih(x.id, true)}>
-              <i>{x.jenis === 'rapat' ? <Ikon n="users" /> : x.jenis === 'pulang' ? <Ikon n="log-out" /> : <Ikon n="log-in" />}</i>
+              <i>{x.jenis === 'rapat' ? <Ikon n="users" /> : x.jenis === 'diskusi' ? <Ikon n="message-circle" /> : x.jenis === 'pulang' ? <Ikon n="log-out" /> : <Ikon n="log-in" />}</i>
               <div><div>{x.nama && <b>{x.nama} </b>}{x.teks}</div><small>{x.jam}</small></div></div>))
             : <div className="empty tiny">Belum ada aktivitas hari ini.</div>}
         </div>
@@ -156,6 +157,8 @@ export default function KantorAI() {
           {dipilih.masuk && <div className="ka-detail-baris"><span>Absen masuk</span><b>{dipilih.masuk}{dipilih.telat && <span className="badge b-amber" style={{ marginLeft: 6 }}>terlambat</span>}</b></div>}
           {dipilih.pulang && <div className="ka-detail-baris"><span>Absen pulang</span><b>{dipilih.pulang}</b></div>}
           {dipilih.leader && <div className="ka-detail-baris"><span>Peran</span><b>Leader (ikut rapat leader)</b></div>}
+          {BEBAN[dipilih.beban] && <div className="ka-detail-baris"><span>Beban kerja minggu ini</span>
+            <b style={{ color: BEBAN[dipilih.beban][1] }}>{BEBAN[dipilih.beban][0]}{dipilih.util != null && ` · ${dipilih.util}%`}</b></div>}
           {bolehUbah(dipilih) && <button className="btn sm" style={{ marginTop: 10 }} onClick={() => bukaEditor(dipilih)}><Ikon n="palette" />Ubah karakter</button>}
         </div>) : <div className="tiny muted" style={{ marginBottom: 8 }}>Klik karakter untuk melihat detailnya.</div>}
         <h3 style={{ marginTop: 14 }}><Ikon n="layers" />Divisi</h3>
@@ -170,6 +173,8 @@ export default function KantorAI() {
           <div><b>Mobil di jalan</b> dinas luar kota</div>
           <div><b>Rumah</b> cuti · sakit · izin · WFH · libur · sudah pulang</div>
           <div><b>Ruang meeting</b> animasi rapat leader berkala</div>
+          <div><b>Ekspresi</b> dari beban kerja minggu ini: 😊 optimal · 💢 overload (wajah merah, berkeringat) · 😔 underload (menunduk)</div>
+          <div><b>💬</b> sedang diskusi (sedivisi atau lintas divisi)</div>
         </div>
       </aside>
     </div>
