@@ -54,14 +54,23 @@ export default function MakanSiang() {
         <div className="stat"><span className="si"><Ikon n="trash-2" /></span><div className="k">Dihapus manual</div><div className="v">{d.stat.hapus}</div></div>
         <div className="stat"><span className="si"><Ikon n="circle-x" /></span><div className="k">Absen tapi tidak dapat</div><div className="v">{d.stat.tidak}</div></div>
       </div>
+      <div className="card ms-aturan">
+        <h3><Ikon n="scale" />Aturan Makan Siang</h3>
+        <div className="ms-aturan-isi">
+          <div className="ms-rule ya"><Ikon n="circle-check" /><div><b>Dapat makan siang</b><span>Absen masuk di kantor paling lambat pukul <b>{d.batas}</b> (masuk tepat {d.batas} masih dapat).</span></div></div>
+          <div className="ms-rule tidak"><Ikon n="clock-alert" /><div><b>Tidak dapat: masuk lewat {d.batas}</b><span>Absen masuk setelah pukul {d.batas}, mis. 10:01.</span></div></div>
+          <div className="ms-rule tidak"><Ikon n="timer" /><div><b>Tidak dapat: pulang lebih awal</b><span>Punya pengajuan pulang lebih awal di hari itu (menunggu atau disetujui). Pengajuan yang ditolak / dibatalkan tidak berpengaruh.</span></div></div>
+          <div className="ms-rule tidak"><Ikon n="house" /><div><b>Tidak dapat: tidak di kantor</b><span>Bekerja dari rumah (WFH) atau dinas luar kota, serta yang tidak absen masuk.</span></div></div>
+          <div className="ms-rule manual"><Ikon n="pencil" /><div><b>Koreksi manual</b><span>Super Admin bisa menambah atau menghapus orang. Koreksi menimpa aturan di atas, tercatat atas nama yang mengubah, dan bisa dikembalikan ke aturan otomatis kapan saja.</span></div></div>
+        </div>
+      </div>
       <div className="card">
         <div className="ms-filter">
           <div className="seg">{([['dapat', `Dapat (${d.stat.dapat})`], ['tidak', `Tidak dapat (${d.stat.tidak})`], ['semua', 'Semua']] as [typeof lihat, string][]).map(([k, t]) =>
             <button key={k} className={lihat === k ? 'on' : ''} onClick={() => setLihat(k)}>{t}</button>)}</div>
           <input placeholder="Cari nama, NIK, divisi…" value={cari} onChange={(e) => setCari(e.target.value)} />
         </div>
-        <div className="tiny muted" style={{ margin: '8px 2px 10px' }}>Otomatis mendapat makan siang bila absen masuk di kantor paling lambat pukul {d.batas} dan tidak mengajukan pulang lebih awal
-          (WFH & dinas luar kota tidak dihitung). Gunakan tombol Tambah / Hapus untuk koreksi manual.</div>
+
         {!tampil.length ? <div className="empty">{d.baris.length ? 'Tidak ada data pada filter ini.' : 'Belum ada yang absen masuk pada tanggal ini.'}</div> : (
           <div className="tblwrap"><table className="ms-tabel"><thead><tr><th>#</th><th>Karyawan</th><th>Masuk</th><th>Pulang</th><th>Keterangan</th><th></th></tr></thead>
             <tbody>{tampil.map((b, n) => (
