@@ -1112,7 +1112,6 @@ td.r,th.r{text-align:right}
 .ka-kabar b{color:var(--ink)}.ka-kabar small{color:var(--muted);font-size:11px}
 .ka-tengah{position:relative;min-width:0}
 .ka-kanvas{position:relative;height:calc(100vh - 230px);min-height:460px;border-radius:var(--radius);overflow:hidden;border:1px solid var(--line);background:#e8eef6}
-.ka-tengah:fullscreen .ka-kanvas{height:100vh;border-radius:0}
 .ka-kanvas canvas{display:block;touch-action:none}
 .ka-kontrol{position:absolute;top:10px;left:10px;right:10px;z-index:3;display:flex;gap:8px;flex-wrap:wrap;align-items:center;pointer-events:none}
 .ka-kontrol>*{pointer-events:auto}
@@ -1180,3 +1179,28 @@ td.r,th.r{text-align:right}
   .ka-editor{grid-template-columns:1fr}.ka-pratinjau{height:220px}
 }
 .ka-jauh2 .ka-ruang b{max-width:84px;overflow:hidden;text-overflow:ellipsis}
+/* Kantor AI layar penuh: peta menutupi layar, info & panel melayang di atasnya */
+html.ka-kunci,html.ka-kunci body{overflow:hidden}
+.ka-halaman.ka-penuh{position:fixed;inset:0;z-index:65;background:var(--bg);gap:0;display:block}
+.ka-halaman.ka-penuh:fullscreen{background:var(--bg)}
+.ka-penuh .ka-grid{display:block;height:100%}
+.ka-penuh .ka-tengah{position:absolute;inset:0}
+.ka-penuh .ka-kanvas{height:100%;min-height:0;border:0;border-radius:0}
+.ka-penuh .ka-atas{position:absolute;top:54px;left:12px;right:300px;z-index:4;pointer-events:none;gap:8px}
+.ka-penuh .ka-atas>*{pointer-events:auto;width:fit-content;max-width:100%}
+.ka-penuh .ka-judul{background:var(--glass);border:1px solid var(--glass-line);backdrop-filter:blur(8px);padding:8px 12px;border-radius:14px}
+.ka-penuh .ka-judul h2{font-size:17px}
+.ka-penuh .ka-chip{background:var(--glass);backdrop-filter:blur(8px);min-width:84px;padding:6px 10px}
+.ka-penuh .ka-chip b{font-size:17px}
+.ka-penuh .ka-chip.jam{background:var(--grad)}
+.ka-penuh .ka-panel{position:absolute;z-index:4;background:var(--glass);backdrop-filter:blur(10px);border-color:var(--glass-line);box-shadow:var(--shadow-lg)}
+.ka-penuh .ka-grid>.ka-panel:first-child{left:12px;bottom:12px;width:300px;max-height:38vh}
+.ka-penuh .ka-grid>.ka-panel:last-child{right:12px;top:54px;width:272px;max-height:calc(100% - 66px)}
+.ka-penuh .ka-petunjuk{bottom:12px}
+@media (max-width:1180px){.ka-penuh .ka-grid>.ka-panel:first-child{display:none}}
+@media (max-width:760px){
+  .ka-penuh .ka-atas{right:12px;top:auto;bottom:12px}
+  .ka-penuh .ka-judul{display:none}
+  .ka-penuh .ka-grid>.ka-panel:last-child{display:none}
+  .ka-penuh .ka-kontrol .seg{display:none}
+}

@@ -25,6 +25,8 @@ export default function KantorAI() {
   const [mode, setMode] = useState<'auto' | Tema>('auto');
   const [jam, setJam] = useState(jamKini());
   const [saring, setSaring] = useState('');
+  const [penuh, setPenuh] = useState(false);
+  const halaman = useRef<HTMLDivElement>(null);
 
   const muat = useCallback(() => api<DataKantor>('kantor_data', {}, true).then((d) => { dataRef.current = d; setData(d); adegan.current?.muat(d); }).catch(galat), [galat]);
 
@@ -68,6 +70,8 @@ export default function KantorAI() {
     .sort((a, b) => b.jam.localeCompare(a.jam)).slice(0, 40), [kabar, data]);
 
   const bukaEditor = (k: Karyawan) => {
+    // editor tampil sebagai lembar di luar elemen layar penuh, jadi keluar dari Fullscreen API dulu (tampilan tetap penuh)
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     const bawaan = avatarBawaan(k.id, warnaDiv(k.divisi));
     bukaSheet(<EditorKarakter nama={k.saya ? 'saya' : k.nama} awal={lengkapiAvatar(k.avatar, bawaan)} bawaan={bawaan} tutup={tutupSheet}
       simpan={async (av: Avatar | null) => {
@@ -77,14 +81,28 @@ export default function KantorAI() {
         } catch (e) { galat(e); }
       }} />, { besar: true });
   };
+  /* layar penuh: seluruh halaman Kantor AI menutup layar (peta penuh + panel melayang).
+     Memakai Fullscreen API bila ada; di browser yang tidak mendukung (mis. Safari iPhone) tetap penuh selebar jendela. */
   const layarPenuh = () => {
-    const el = bingkai.current; if (!el) return;
-    if (document.fullscreenElement) document.exitFullscreen(); else el.requestFullscreen?.().catch(() => toast('Layar penuh tidak didukung browser ini', true));
+    if (penuh) { setPenuh(false); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); return; }
+    setPenuh(true);
+    halaman.current?.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {});
   };
+  useEffect(() => {
+    const keluar = () => { if (!document.fullscreenElement) setPenuh(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.fullscreenElement && !document.querySelector('.mask')) setPenuh(false); };
+    document.addEventListener('fullscreenchange', keluar); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('fullscreenchange', keluar); document.removeEventListener('keydown', esc); };
+  }, []);
+  useEffect(() => {
+    document.documentElement.classList.toggle('ka-kunci', penuh);
+    const t = setTimeout(() => adegan.current?.sudutAwal(true), 150);
+    return () => { clearTimeout(t); document.documentElement.classList.remove('ka-kunci'); };
+  }, [penuh]);
   const bolehUbah = (k: Karyawan) => k.saya || !!data?.bolehUbahSemua;
   const terSaring = saring ? daftarKabar.filter((x) => x.jenis === saring) : daftarKabar;
 
-  return (<div className="ka-halaman">
+  return (<div className={'ka-halaman' + (penuh ? ' ka-penuh' : '')} ref={halaman}>
     <div className="ka-atas">
       <div className="ka-judul"><div><h2><Ikon n="building-2" />Kantor AI <span className="ka-live"><i />LIVE</span></h2>
         <div className="tiny muted">{data ? tglHari(data.tanggal) : 'Memuat…'} · data kehadiran HRIS, diperbarui otomatis</div></div>
@@ -113,7 +131,7 @@ export default function KantorAI() {
             <div className="seg">{([['auto', 'Otomatis', 'monitor'], ['terang', 'Terang', 'sun'], ['gelap', 'Gelap', 'moon']] as const).map(([k, t, ic]) =>
               <button key={k} className={mode === k ? 'on' : ''} onClick={() => setMode(k)}><Ikon n={ic} />{t}</button>)}</div>
             <button className="btn ghost sm auto" onClick={() => adegan.current?.sudutAwal()}><Ikon n="rotate-ccw" />Sudut awal</button>
-            <button className="btn ghost sm auto" onClick={layarPenuh}><Ikon n="maximize" />Layar penuh</button>
+            <button className="btn ghost sm auto" onClick={layarPenuh}><Ikon n={penuh ? 'x' : 'maximize'} />{penuh ? 'Keluar layar penuh' : 'Layar penuh'}</button>
           </div>
           {!data && <div className="ka-muat"><span className="spin" /> Menyiapkan kantor…</div>}
           <div className="ka-petunjuk">seret = putar · scroll / cubit = zoom · klik karakter = detail</div>
