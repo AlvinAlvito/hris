@@ -36,6 +36,18 @@ type Ent = { k: Karakter; d: Karyawan; el: HTMLDivElement; lbl: CSS2DObject; kun
   jalur: V[] | null; saatTiba: (() => void) | null; tunggu: number; kegiatan: '' | 'rapat' | 'kopi' | 'masuk' | 'diskusi'; tempat: string; mobil?: THREE.Group; mobilLaju?: number; mobilArah?: number };
 
 const UNIT = new THREE.BoxGeometry(1, 1, 1), SIL = new THREE.CylinderGeometry(1, 1, 1, 20), BOLA = new THREE.SphereGeometry(1, 14, 10), KERUCUT = new THREE.ConeGeometry(1, 1, 4);
+const CAKRAM = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+let teksturSinar: THREE.CanvasTexture | null = null;
+const sinarLembut = () => {
+  if (teksturSinar) return teksturSinar;
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d')!, r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.45, 'rgba(255,255,255,0.45)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  teksturSinar = new THREE.CanvasTexture(c); teksturSinar.colorSpace = THREE.SRGBColorSpace;
+  return teksturSinar;
+};
+const bahanKolam = new Map<string, THREE.MeshBasicMaterial>();
 const campur = (a: string, b: string, t: number) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString();
 const namaPendek = (n: string) => { const p = n.trim().split(/\s+/); return p.length > 2 ? `${p[0]} ${p[1]}` : n; };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -234,6 +246,7 @@ export class Adegan {
     for (const r of this.ruang) this.isiRuang(r);
     this.isiLobi(zn, zs);
     this.isiMeeting(xr, zn, zs);
+    this.lampuGedung(xr, zn, zs);
     // pengisi bila baris tidak sama panjang
     for (const [isUtara, pj] of [[true, pu], [false, ps]] as const) {
       const sisa = xr - (LOBI + pj);
@@ -285,6 +298,7 @@ export class Adegan {
     if (r.gudang) this.isiGudang(r);
     else this.tanaman((r.utara ? x1 - 0.45 : x0 + 0.45), r.utara ? r.z0 + 0.45 : r.z1 - 0.45, 0.9);
     this.rak(r.utara || r.gudang ? x0 + 0.55 : x1 - 0.55, r.utara ? r.z0 + 0.35 : r.z1 - 0.35);
+    this.lampuRuang(r);
   }
   private isiLobi(zn: number, zs: number) {
     // meja resepsionis + papan POSI
@@ -341,6 +355,68 @@ export class Adegan {
     this.tanaman(x - lebar / 2 + 0.6, z, 1); this.tanaman(x + lebar / 2 - 0.6, z, 1);
   }
 
+  /* ---------------- lampu: menyala & menerangi kantor saat mode gelap ---------------- */
+  private malam<T extends THREE.Object3D>(o: T) { o.userData.malam = true; o.visible = this.tema === 'gelap'; return o; }
+  private kapLampu() { return this.tema === 'gelap' ? bahan('#fff7d6', '#fbbf24') : bahan('#f8fafc'); }
+  /* genangan cahaya lembut di lantai (murah, tanpa hitungan cahaya) */
+  private kolam(x: number, z: number, r: number, induk: THREE.Object3D, warna = '#ffcf80', kuat = 0.28) {
+    const kunci = warna + kuat;
+    let m = bahanKolam.get(kunci);
+    if (!m) { m = new THREE.MeshBasicMaterial({ map: sinarLembut(), color: warna, transparent: true, opacity: kuat, blending: THREE.AdditiveBlending, depthWrite: false }); bahanKolam.set(kunci, m); }
+    const k = new THREE.Mesh(CAKRAM, m); k.scale.set(r, 1, r); k.position.set(x, 0.07, z); k.renderOrder = 2;
+    induk.add(this.malam(k));
+  }
+  private sinar(x: number, y: number, z: number, jangkau: number, kuat: number, induk: THREE.Object3D, warna = '#ffd9a3') {
+    const l = new THREE.PointLight(warna, kuat * 3.2, jangkau, 1); l.position.set(x, y, z); induk.add(this.malam(l));
+  }
+  private lampuBerdiri(x: number, z: number, induk: THREE.Object3D) {
+    const g = new THREE.Group(); g.position.set(x, 0, z);
+    this.silinder(0.16, 0.04, bahan('#334155'), 0, 0.02, 0, g);
+    this.silinder(0.022, 1.4, bahan('#475569'), 0, 0.72, 0, g);
+    const kap = new THREE.Mesh(SIL, this.kapLampu()); kap.scale.set(0.19, 0.26, 0.19); kap.position.y = 1.5; kap.userData.kap = true; g.add(kap);
+    induk.add(g);
+    this.kolam(x, z, 1.5, induk, '#ffc46b', 0.5);
+  }
+  private lampuGantung(x: number, z: number, induk: THREE.Object3D) {
+    const g = new THREE.Group(); g.position.set(x, 0, z);
+    this.silinder(0.01, 0.55, bahan('#334155'), 0, 2.72, 0, g);
+    const kap = new THREE.Mesh(KERUCUT, this.kapLampu()); kap.scale.set(0.3, 0.22, 0.3); kap.rotation.y = Math.PI / 4; kap.position.y = 2.36; kap.userData.kap = true; g.add(kap);
+    induk.add(g);
+    this.kolam(x, z, 1.9, induk, '#ffd08a', 0.45);
+  }
+  private lampuJalan(x: number, z: number, arah: number) {
+    const g = new THREE.Group(); g.position.set(x, 0, z);
+    this.silinder(0.06, 3.2, bahan('#475569'), 0, 1.6, 0, g).castShadow = true;
+    this.kotak(0.06, 0.06, 0.9, bahan('#475569'), 0, 3.17, 0.42 * arah, g);
+    const kap = this.kotak(0.36, 0.1, 0.24, this.kapLampu(), 0, 3.1, 0.82 * arah, g); kap.userData.kap = true;
+    this.luar.add(g);
+    this.kolam(x, z + 0.82 * arah, 2.8, this.luar, '#ffd58a', 0.5);
+  }
+  private lampuRuang(r: Ruang) {
+    const w = r.x1 - r.x0, d = r.z1 - r.z0, cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
+    this.sinar(cx, 2.7, cz, Math.max(w, d) + 2.5, 4.2, this.gedung);
+    this.kolam(cx, cz, Math.max(w, d) * 0.66, this.gedung, '#ffe2b0', 0.3);
+    // lampu berdiri di dua sudut depan ruangan (dekat dinding koridor)
+    const zf = r.pintu.z + (r.utara ? -0.45 : 0.45), xKanan = r.gudang ? r.x1 - GUDANG - 0.4 : r.x1 - 0.45;
+    this.lampuBerdiri(r.x0 + 0.45, zf, this.gedung); this.lampuBerdiri(xKanan, zf, this.gedung);
+    if (r.gudang) this.lampuGantung(r.x1 - GUDANG / 2, cz, this.gedung);
+  }
+  private lampuGedung(xr: number, zn: number, zs: number) {
+    // lobi
+    this.sinar(LOBI / 2, 2.8, 0, 11, 4.5, this.gedung);
+    this.lampuBerdiri(1.0, zn + 0.6, this.gedung); this.lampuBerdiri(1.0, zs - 0.6, this.gedung);
+    this.lampuGantung(3.2, -3, this.gedung); this.lampuGantung(LOBI - 1.2, 2.6, this.gedung);
+    // koridor
+    for (let x = LOBI + 2.5; x < xr - 1; x += 5) {
+      this.kolam(x, 0, 2.0, this.gedung, '#ffe0a8', 0.42);
+      if (Math.round((x - LOBI - 2.5) / 5) % 2 === 0) this.sinar(x, 2.4, 0, 8, 2.6, this.gedung);
+    }
+    // ruang meeting: tiga lampu gantung di atas meja
+    const mx = xr + MEET / 2;
+    this.sinar(mx, 2.8, 0, 11, 5, this.gedung);
+    for (const z of [-2.4, 0, 2.4]) this.lampuGantung(mx, z, this.gedung);
+  }
+
   /* ---------------- area luar: halte, jalan (DLK), rumah ---------------- */
   private bangunLuar(d: DataKantor) {
     const hitung = (s: string) => d.karyawan.filter((k) => k.status === s).length;
@@ -373,6 +449,10 @@ export class Adegan {
     for (let x = xa + 1; x < xz - 1; x += 3) this.kotak(1.5, 0.035, 0.14, bahan('#fde68a'), x, 0.03, zj, this.luar);
     this.kotak(xz - xa, 0.03, 1.6, T.trotoar, (xa + xz) / 2, 0.015, zj + 3.5, this.luar, false, true);
     for (let x = xa + 3; x < xz; x += 7) { this.pohon(x, zs + 1.6); this.pohon(x + 3.5, zj + 3.6); }
+    for (let x = xa + 6.5; x < xz - 1; x += 7) {
+      if (x < -4.5 && x > -11.5) continue;                       // jangan menabrak halte
+      this.lampuJalan(x, zs + 3.2, 1); this.lampuJalan(x + 3.5, zj + 3.3, -1);
+    }
     // halte: belum absen
     this.kotak(4.2, 0.1, 1.6, bahan('#0369a1'), -8, 2.6, zs + 1.6, this.luar, true);
     for (const x of [-9.9, -6.1]) this.kotak(0.1, 2.6, 0.1, bahan('#94a3b8'), x, 1.3, zs + 2.2, this.luar, true);
@@ -482,6 +562,8 @@ export class Adegan {
     this.kotak(x1 - x0 - 5.4, 0.032, 1.4, T.trotoar, (x0 + 5.4 + x1) / 2, 0.03, (z0 + z1) / 2, this.luar, false, true);
     const p = document.createElement('div'); p.className = 'ka-rumah'; p.style.setProperty('--w', '#1e40af'); p.innerHTML = '<b>🅿️ Parkiran</b><span>3 mobil</span>';
     const lp = new CSS2DObject(p); lp.position.set(x0 + 2.6, 2.4, z0 - 0.2); this.luar.add(lp);
+    this.lampuJalan(x0 + 5.6, z0 + 0.5, 1); this.lampuJalan(x0 + 5.6, z1 - 0.5, -1);
+    this.sinar(x0 + 4, 3.2, (z0 + z1) / 2, 10, 2.5, this.luar);
   }
   /* gudang di ujung ruangan: rak berisi kardus, tumpukan buku, peralatan & troli */
   private isiGudang(r: Ruang) {
@@ -763,10 +845,12 @@ export class Adegan {
     T.tanah.color.set(gelap ? '#14261c' : '#d9f2d0'); T.lantai.color.set(gelap ? '#1e293b' : '#f1f5f9'); T.lobi.color.set(gelap ? '#273449' : '#e7e5e4');
     T.koridor.color.set(gelap ? '#334155' : '#ffffff'); T.dinding.color.set(gelap ? '#334155' : '#f8fafc'); T.jalan.color.set(gelap ? '#1f2937' : '#4b5563');
     T.trotoar.color.set(gelap ? '#374151' : '#d6d3d1'); T.kayu.color.set(gelap ? '#a16207' : '#d6a86a'); T.meeting.color.set(gelap ? '#1e293b' : '#e0e7ff');
-    this.hemi.intensity = gelap ? 1.05 : 2.3; this.hemi.color.set(gelap ? '#9db4ff' : '#ffffff'); this.hemi.groundColor.set(gelap ? '#0f172a' : '#b7c4d6');
+    this.hemi.intensity = gelap ? 1.3 : 2.3; this.hemi.color.set(gelap ? '#9db4ff' : '#ffffff'); this.hemi.groundColor.set(gelap ? '#0f172a' : '#b7c4d6');
     this.mentari.intensity = gelap ? 0.7 : 2.2; this.mentari.color.set(gelap ? '#a5b4fc' : '#fff4e0');
     this.kaca.color.set(gelap ? '#60a5fa' : '#bfdbfe'); this.kaca.opacity = gelap ? 0.16 : 0.22;
     this.gedung.traverse((o) => {
+      if (o.userData.malam) o.visible = gelap;
+      if (o instanceof THREE.Mesh && o.userData.kap) o.material = this.kapLampu();
       if (o instanceof THREE.Mesh && o.userData.warnaDivisi) (o.material as THREE.MeshLambertMaterial).color.set(campur(o.userData.warnaDivisi, gelap ? '#0f172a' : '#ffffff', gelap ? 0.78 : 0.86));
     });
     this.wadah.classList.toggle('ka-gelap', gelap);
