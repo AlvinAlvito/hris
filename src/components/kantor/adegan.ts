@@ -779,7 +779,7 @@ export class Adegan {
   private divisiSaya = '';
   /* hitung pusat & zoom agar kotak (x0..x1, z0..z1) pas di layar dari arah pandang awal */
   private pas(x0: number, x1: number, z0: number, z1: number, tinggi: number, ruangAtas: number) {
-    const pusat = new THREE.Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2), arah = new THREE.Vector3(12, 44, 67);
+    const pusat = new THREE.Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2), arah = new THREE.Vector3(46, 44, 50);
     const cam = this.cam.clone(); cam.position.copy(pusat).add(arah); cam.lookAt(pusat); cam.updateMatrixWorld();
     const inv = cam.matrixWorldInverse;
     let ax = Infinity, bx = -Infinity, ay = Infinity, by = -Infinity;
