@@ -26,12 +26,15 @@ const RUMAH: [string, string, string, string][] = [
   ['cuti', 'Sedang cuti', '#fed7aa', '#c2410c'], ['sakit', 'Sedang sakit', '#fecaca', '#b91c1c'], ['izin', 'Izin', '#fef08a', '#a16207'],
   ['wfh', 'WFH · kerja dari rumah', '#bae6fd', '#0369a1'], ['libur', 'Libur', '#e2e8f0', '#475569'], ['pulang', 'Sudah pulang', '#ddd6fe', '#5b21b6'],
 ];
+const MEJA_PANJANG = 4, ISI_MEJA = 6, PX = 3.7, SELA = 1.1;   // divisi ≥4 orang memakai meja panjang (maks. 6 orang/meja)
 const DX = 2.4, DZ = 2.5, KORIDOR = 1.6, LOBI = 7.5, MEET = 9, LAJU = 1.8;
 const RAPAT_PERTAMA = 30, RAPAT_LAMA = 75, RAPAT_JEDA = 240;
 
 type V = { x: number; z: number };
 type Ruang = { nama: string; warna: string; anggota: Karyawan[]; x0: number; x1: number; z0: number; z1: number; utara: boolean; pintu: V; gudang: boolean;
-  kursi: (V & { mejaX: number; mejaZ: number })[]; label?: HTMLDivElement; layar: THREE.Mesh[] };
+  kursi: Kursi[]; meja: { x: number; z: number; pj: number }[]; label?: HTMLDivElement; layar: THREE.Mesh[] };
+/* tempat duduk: ry = arah hadap, lorong = jalur x untuk menuju kursi, berdiri = posisi rekan saat diskusi */
+type Kursi = V & { mejaX: number; mejaZ: number; ry: number; lorong: number; berdiri: V };
 type Ent = { k: Karakter; d: Karyawan; el: HTMLDivElement; lbl: CSS2DObject; kunci: string;
   jalur: V[] | null; saatTiba: (() => void) | null; tunggu: number; kegiatan: '' | 'rapat' | 'kopi' | 'masuk' | 'diskusi'; tempat: string; mobil?: THREE.Group; mobilLaju?: number; mobilArah?: number };
 
@@ -204,7 +207,14 @@ export class Adegan {
       const anggota = d.karyawan.filter((k) => k.divisi === nama).sort((a, b) => Number(b.leader) - Number(a.leader) || a.nama.localeCompare(b.nama));
       const n = Math.max(1, anggota.length), kol = Math.min(4, Math.max(1, Math.ceil(Math.sqrt(n * 1.3)))), bar = Math.ceil(n / kol);
       const gudang = POLA_GUDANG.test(nama);   // divisi yang mengelola barang punya gudang di ujung ruangannya
-      return { nama, anggota, kol, bar, gudang, w: Math.max(5.2, kol * DX + 1.6) + (gudang ? GUDANG : 0), dalam: Math.max(5.4, bar * DZ + 2.1) };
+      if (n >= MEJA_PANJANG) {
+        // meja panjang seperti meja meeting, membujur utara–selatan, 3 orang tiap sisi
+        const nMeja = Math.ceil(n / ISI_MEJA), mk = Math.min(3, nMeja), mb = Math.ceil(nMeja / 3);
+        const sisi = Math.ceil(Math.ceil(n / nMeja) / 2), pjMeja = sisi * SELA + 0.6;
+        return { nama, anggota, kol: mk, bar: mb, gudang, panjang: { nMeja, sisi, pjMeja },
+          w: Math.max(5.2, 4.8 + (mk - 1) * PX) + (gudang ? GUDANG : 0), dalam: Math.max(5.4, 1.2 + mb * pjMeja + (mb - 1) * 1.8 + 2.4) };
+      }
+      return { nama, anggota, kol, bar, gudang, panjang: null, w: Math.max(5.2, kol * DX + 1.6) + (gudang ? GUDANG : 0), dalam: Math.max(5.4, bar * DZ + 2.1) };
     });
     // bagi ke baris utara / selatan agar panjang seimbang
     const utara: typeof ukur = [], selatan: typeof ukur = [];
@@ -218,12 +228,31 @@ export class Adegan {
       for (const u of daftar) {
         const x0 = x, x1 = x + u.w, z0 = isUtara ? zn : KORIDOR, z1 = isUtara ? -KORIDOR : zs;
         const pintu = { x: (x0 + x1) / 2, z: isUtara ? -KORIDOR : KORIDOR };
-        const kursi = u.anggota.map((_, i) => {
-          const c = i % u.kol, b = Math.floor(i / u.kol), mejaX = x0 + 1.4 + c * DX;
-          const mejaZ = isUtara ? z0 + 1.75 + b * DZ : z0 + 2.15 + b * DZ;
-          return { x: mejaX, z: mejaZ - 0.7, mejaX, mejaZ };
-        });
-        this.ruang.push({ nama: u.nama, warna: this.warnaDivisi.get(u.nama)!, anggota: u.anggota, x0, x1, z0, z1, utara: isUtara, pintu, kursi, layar: [], gudang: u.gudang });
+        const meja: Ruang['meja'] = [];
+        let kursi: Kursi[];
+        if (u.panjang) {
+          const { nMeja, sisi, pjMeja } = u.panjang, n = u.anggota.length;
+          kursi = [];
+          let sisaOrang = n;
+          for (let t = 0; t < nMeja; t++) {
+            const c = t % 3, b = Math.floor(t / 3), tx = x0 + 2.4 + c * PX;
+            const zAwal = isUtara ? z0 + 1.2 + b * (pjMeja + 1.8) : z0 + 2.4 + b * (pjMeja + 1.8), tz = zAwal + pjMeja / 2;
+            meja.push({ x: tx, z: tz, pj: pjMeja });
+            const isi = Math.ceil(sisaOrang / (nMeja - t)); sisaOrang -= isi;
+            for (let j = 0; j < isi; j++) {
+              const barat = j % 2 === 0, slot = Math.floor(j / 2), sz = tz - (sisi - 1) * SELA / 2 + slot * SELA;
+              const sx = barat ? tx - 0.95 : tx + 0.95, lorong = barat ? tx - 1.85 : tx + 1.85;
+              kursi.push({ x: sx, z: sz, mejaX: tx, mejaZ: tz, ry: barat ? Math.PI / 2 : -Math.PI / 2, lorong, berdiri: { x: lorong, z: sz } });
+            }
+          }
+        } else {
+          kursi = u.anggota.map((_, i) => {
+            const c = i % u.kol, b = Math.floor(i / u.kol), mejaX = x0 + 1.4 + c * DX;
+            const mejaZ = isUtara ? z0 + 1.75 + b * DZ : z0 + 2.15 + b * DZ, z = mejaZ - 0.7;
+            return { x: mejaX, z, mejaX, mejaZ, ry: 0, lorong: mejaX + DX / 2, berdiri: { x: mejaX + 0.78, z } };
+          });
+        }
+        this.ruang.push({ nama: u.nama, warna: this.warnaDivisi.get(u.nama)!, anggota: u.anggota, x0, x1, z0, z1, utara: isUtara, pintu, kursi, meja, layar: [], gudang: u.gudang });
         x = x1;
       }
     };
@@ -275,7 +304,31 @@ export class Adegan {
     const lp = new CSS2DObject(papan); lp.position.set((x0 + x1) / 2, 2.55, r.utara ? r.z0 + 0.3 : r.z1 - 0.3); this.gedung.add(lp);
     r.label = papan;
     // meja & kursi
-    r.kursi.forEach((k) => {
+    // meja panjang (bila ada) + laptop & kursi tiap orang menghadap meja
+    for (const m of r.meja) {
+      const g = new THREE.Group(); g.position.set(m.x, 0, m.z);
+      this.kotak(1.3, 0.07, m.pj, this.bahanTema.kayu, 0, 0.74, 0, g, true);
+      for (const [lx, lz] of [[-0.56, -m.pj / 2 + 0.12], [0.56, -m.pj / 2 + 0.12], [-0.56, m.pj / 2 - 0.12], [0.56, m.pj / 2 - 0.12]]) this.kotak(0.06, 0.72, 0.06, bahan('#94a3b8'), lx, 0.36, lz, g);
+      this.kotak(0.04, 0.2, m.pj - 0.5, bahan('#64748b'), 0, 0.86, 0, g);                       // sekat rendah di tengah meja
+      this.gedung.add(g);
+    }
+    if (r.meja.length) r.kursi.forEach((k) => {
+      const g = new THREE.Group(); g.position.set(k.x, 0, k.z); g.rotation.y = k.ry;
+      this.kotak(0.46, 0.025, 0.3, bahan('#cbd5e1'), 0, 0.79, 0.52, g, true);
+      const tutup = new THREE.Group(); tutup.position.set(0, 0.8, 0.68); tutup.rotation.x = -0.25; g.add(tutup);
+      this.kotak(0.46, 0.3, 0.02, bahan('#cbd5e1'), 0, 0.15, 0, tutup, true);
+      const layar = this.kotak(0.42, 0.26, 0.005, bahan('#0f172a'), 0, 0.15, -0.012, tutup);
+      const logo = this.kotak(0.08, 0.08, 0.005, bahan('#94a3b8'), 0, 0.16, 0.012, tutup);
+      r.layar.push(layar, logo);
+      this.kotak(0.16, 0.02, 0.22, bahan('#f8fafc'), 0.36, 0.785, 0.5, g);                        // kertas
+      const kursi = new THREE.Group(); kursi.position.set(0, 0, -0.04); g.add(kursi);
+      this.kotak(0.5, 0.08, 0.48, bahan('#334155'), 0, 0.44, 0, kursi, true);
+      this.kotak(0.5, 0.55, 0.07, bahan('#334155'), 0, 0.78, -0.24, kursi, true);
+      this.silinder(0.04, 0.4, bahan('#64748b'), 0, 0.2, 0, kursi);
+      this.silinder(0.24, 0.04, bahan('#475569'), 0, 0.02, 0, kursi);
+      this.gedung.add(g);
+    });
+    else r.kursi.forEach((k) => {
       const meja = new THREE.Group(); meja.position.set(k.mejaX, 0, k.mejaZ);
       this.kotak(1.45, 0.07, 0.78, this.bahanTema.kayu, 0, 0.74, 0, meja, true);
       for (const [lx, lz] of [[-0.66, -0.33], [0.66, -0.33], [-0.66, 0.33], [0.66, 0.33]]) this.kotak(0.05, 0.72, 0.05, bahan('#94a3b8'), lx, 0.36, lz, meja);
@@ -634,14 +687,14 @@ export class Adegan {
     }
     if (e.tempat !== 'meja' || e.jalur) { e.jalur = null; this.duduk(e, m.k); }
   }
-  private duduk(e: Ent, k: V) {
-    e.k.root.position.set(k.x, 0, k.z); e.k.root.rotation.y = 0; e.k.pose = 'mengetik'; e.tempat = 'meja'; this.isiLabel(e);
+  private duduk(e: Ent, k: Kursi) {
+    e.k.root.position.set(k.x, 0, k.z); e.k.root.rotation.y = k.ry; e.k.pose = 'mengetik'; e.tempat = 'meja'; this.isiLabel(e);
   }
-  private jalurKeMeja(r: Ruang, k: V & { mejaX: number }): V[] {
-    const dalam = r.utara ? r.pintu.z - 0.7 : r.pintu.z + 0.7, lorong = k.mejaX + DX / 2;
+  private jalurKeMeja(r: Ruang, k: Kursi): V[] {
+    const dalam = r.utara ? r.pintu.z - 0.7 : r.pintu.z + 0.7, lorong = k.lorong;
     return [{ x: r.pintu.x, z: 0 }, { x: r.pintu.x, z: r.pintu.z }, { x: lorong, z: dalam }, { x: lorong, z: k.z }, { x: k.x, z: k.z }];
   }
-  private jalurKeKoridor(r: Ruang, k: V & { mejaX: number }): V[] { return this.jalurKeMeja(r, k).reverse(); }
+  private jalurKeKoridor(r: Ruang, k: Kursi): V[] { return this.jalurKeMeja(r, k).reverse(); }
   private jalan(e: Ent, jalur: V[], saatTiba: () => void) {
     e.jalur = jalur.slice(1); e.saatTiba = saatTiba; e.k.pose = 'jalan'; e.tempat = 'jalan'; this.isiLabel(e);
   }
@@ -723,10 +776,12 @@ export class Adegan {
     const b = kolam[Math.floor(Math.random() * kolam.length)];
     const ma = a && this.kursiOf(a.d.id), mb = b && this.kursiOf(b.d.id);
     if (!a || !b || !ma || !mb) return;
-    const berdiri = { x: mb.k.x + 0.78, z: mb.k.z }, lorongB = mb.k.mejaX + DX / 2, lorongA = ma.k.mejaX + DX / 2;
-    const keB = [{ x: lorongB, z: mb.k.z - 0.85 }, { x: berdiri.x, z: mb.k.z - 0.85 }, berdiri];
+    // jalan lewat lorong antar meja, menyeberang di area depan ruangan agar tidak menembus meja
+    const berdiri = mb.k.berdiri, lorongB = mb.k.lorong, lorongA = ma.k.lorong;
+    const depanA = ma.r.utara ? ma.r.pintu.z - 0.7 : ma.r.pintu.z + 0.7;
+    const keB = [{ x: lorongB, z: mb.k.z }, berdiri];
     const jalur = ma.r === mb.r
-      ? [{ x: ma.k.x, z: ma.k.z }, { x: lorongA, z: ma.k.z }, { x: lorongA, z: mb.k.z - 0.85 }, ...keB.slice(1)]
+      ? [{ x: ma.k.x, z: ma.k.z }, { x: lorongA, z: ma.k.z }, { x: lorongA, z: depanA }, { x: lorongB, z: depanA }, ...keB]
       : [{ x: ma.k.x, z: ma.k.z }, ...this.jalurKeKoridor(ma.r, ma.k), { x: mb.r.pintu.x, z: 0 }, { x: mb.r.pintu.x, z: mb.r.pintu.z },
         { x: lorongB, z: mb.r.utara ? mb.r.pintu.z - 0.7 : mb.r.pintu.z + 0.7 }, ...keB];
     a.kegiatan = 'diskusi'; b.kegiatan = 'diskusi'; this.nDiskusi++;
@@ -746,9 +801,9 @@ export class Adegan {
       a.saatTiba = () => {
         clearInterval(selang); this.selang.delete(selang);
         for (const e of [a, b]) { e.k.bicara = false; e.k.emotePaksa = ''; }
-        b.kegiatan = ''; if (b.d.status === 'kantor' && !b.jalur) this.duduk(b, mb.k); else b.k.root.rotation.y = 0;
+        b.kegiatan = ''; if (b.d.status === 'kantor' && !b.jalur) this.duduk(b, mb.k); else b.k.root.rotation.y = mb.k.ry;
         const pulang = ma.r === mb.r
-          ? [berdiri, { x: berdiri.x, z: mb.k.z - 0.85 }, { x: lorongA, z: mb.k.z - 0.85 }, { x: lorongA, z: ma.k.z }, { x: ma.k.x, z: ma.k.z }]
+          ? [berdiri, { x: lorongB, z: mb.k.z }, { x: lorongB, z: depanA }, { x: lorongA, z: depanA }, { x: lorongA, z: ma.k.z }, { x: ma.k.x, z: ma.k.z }]
           : [berdiri, ...[...keB].reverse().slice(1), { x: lorongB, z: mb.r.utara ? mb.r.pintu.z - 0.7 : mb.r.pintu.z + 0.7 }, { x: mb.r.pintu.x, z: mb.r.pintu.z }, { x: mb.r.pintu.x, z: 0 }, ...this.jalurKeMeja(ma.r, ma.k)];
         this.jalan(a, pulang, () => { a.kegiatan = ''; this.nDiskusi = Math.max(0, this.nDiskusi - 1); if (a.d.status === 'kantor') this.duduk(a, ma.k); });
       };
