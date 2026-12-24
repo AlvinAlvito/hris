@@ -16,11 +16,11 @@ type DataTim = { periode: Periode; batas: { bawah: number; atas: number }; admin
 export default function BebanKerja() {
   const { me } = useAplikasi();
   const admin = isAdminUp(me);
-  const [tab, setTab] = useState<'periode' | 'tahunan' | 'atur'>('periode');
+  const [tab, setTab] = useState<'periode' | 'divisi' | 'tahunan' | 'atur'>('periode');
   return (<>
-    <div className="seg lk-tab">{([['periode', 'chart-pie', 'Per Periode'], ['tahunan', 'calendar-days', 'Rekap Tahunan'], ...(admin ? [['atur', 'settings', 'Pengaturan']] : [])] as [typeof tab, string, string][]).map(([k, ic, t]) =>
+    <div className="seg lk-tab">{([['periode', 'chart-pie', 'Per Periode'], ['divisi', 'layers', 'Per Divisi'], ['tahunan', 'calendar-days', 'Rekap Tahunan'], ...(admin ? [['atur', 'settings', 'Pengaturan']] : [])] as [typeof tab, string, string][]).map(([k, ic, t]) =>
       <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}><Ikon n={ic} />{t}</button>)}</div>
-    {tab === 'periode' ? <PerPeriode /> : tab === 'tahunan' ? <RekapTahunan /> : <Pengaturan />}
+    {tab === 'periode' ? <PerPeriode /> : tab === 'divisi' ? <PerDivisi /> : tab === 'tahunan' ? <RekapTahunan /> : <Pengaturan />}
   </>);
 }
 
@@ -75,6 +75,102 @@ function PerPeriode() {
         </div>
         <div className="card"><h3><Ikon n="layers" />Waktu per Kategori</h3><div className="tiny muted" style={{ marginBottom: 8 }}>Total {d.stat.jam} jam tercatat.</div>
           <PerKategori data={d.perKategori} /></div>
+      </div>
+    </>)}
+  </>);
+}
+
+/* ---------- Per Divisi: rata-rata utilisasi anggota tiap divisi, grafik, dan rincian anggota ---------- */
+type Divisi = { nama: string; anggota: Baris[]; rata: number | null; status: string; terisi: number; menit: number; kapasitas: number;
+  n: Record<'overload' | 'optimal' | 'underload' | 'belum', number> };
+const LABEL_ST: Record<string, string> = { overload: 'Overload', optimal: 'Optimal', underload: 'Underload', belum: 'Belum mengisi' };
+const IKON_ST: Record<string, string> = { overload: 'circle-alert', optimal: 'circle-check', underload: 'hourglass', belum: 'circle-x' };
+function PerDivisi() {
+  const { galat, bukaSheet } = useAplikasi();
+  const [pilih, setPilih] = useState<{ jenis: JenisPeriode; tanggal: string }>({ jenis: 'minggu', tanggal: todayStr() });
+  const [d, setD] = useState<DataTim | null>(null);
+  const [buka, setBuka] = useState<string | null>(null);
+  const [urut, setUrut] = useState<'rata' | 'nama' | 'orang'>('rata');
+  const muat = useCallback(() => { api<DataTim>('beban_tim', { ...pilih, divisi: '' }, true).then(setD).catch(galat); }, [pilih, galat]);
+  useEffect(() => { muat(); }, [muat]);
+  const daftar = useMemo<Divisi[]>(() => {
+    if (!d) return [];
+    const peta = new Map<string, Baris[]>();
+    for (const x of d.baris) { const k = x.dept || 'Tanpa divisi'; peta.set(k, [...(peta.get(k) ?? []), x]); }
+    const hasil = [...peta].map(([nama, anggota]) => {
+      const t = anggota.filter((x) => x.utilisasi != null && x.status !== 'belum');
+      const rata = t.length ? Math.round((t.reduce((a, x) => a + (x.utilisasi ?? 0), 0) / t.length) * 10) / 10 : null;
+      const status = rata == null ? 'belum' : rata < d.batas.bawah ? 'underload' : rata > d.batas.atas ? 'overload' : 'optimal';
+      const n = { overload: 0, optimal: 0, underload: 0, belum: 0 };
+      for (const x of anggota) n[(x.status in n ? x.status : 'belum') as keyof typeof n]++;
+      return { nama, anggota: [...anggota].sort((a, b) => (b.utilisasi ?? -1) - (a.utilisasi ?? -1) || a.nama.localeCompare(b.nama, 'id')), rata, status, terisi: t.length,
+        menit: anggota.reduce((a, x) => a + x.menit, 0), kapasitas: anggota.reduce((a, x) => a + x.kapasitas, 0), n };
+    });
+    return hasil.sort((a, b) => urut === 'nama' ? a.nama.localeCompare(b.nama, 'id') : urut === 'orang' ? b.anggota.length - a.anggota.length || a.nama.localeCompare(b.nama, 'id')
+      : (b.rata ?? -1) - (a.rata ?? -1) || a.nama.localeCompare(b.nama, 'id'));
+  }, [d, urut]);
+  const ekspor = async () => {
+    try {
+      await keExcel(daftar.map((x) => ({ Divisi: x.nama, 'Jumlah Orang': x.anggota.length, 'Sudah Mengisi': x.terisi, 'Rata-rata Utilisasi (%)': x.rata ?? '', Status: LABEL_ST[x.status],
+        Overload: x.n.overload, Optimal: x.n.optimal, Underload: x.n.underload, 'Belum Mengisi': x.n.belum, 'Jam Tercatat': Math.round(x.menit / 6) / 10, 'Kapasitas (jam)': Math.round(x.kapasitas / 6) / 10 })),
+        'Per Divisi', 'beban-kerja-divisi-' + (d?.periode.dari ?? ''));
+    } catch (e) { galat(e); }
+  };
+  const lihat = (x: Baris) => bukaSheet(<DetailKaryawan userId={x.userId} jenis={pilih.jenis} tanggal={d?.periode.dari ?? pilih.tanggal} segarkan={muat} />, { besar: true, saatTutup: muat });
+  const skala = 150, terisi = daftar.filter((x) => x.rata != null);
+  const tertinggi = terisi[0] && [...terisi].sort((a, b) => (b.rata ?? 0) - (a.rata ?? 0))[0], terendah = terisi[0] && [...terisi].sort((a, b) => (a.rata ?? 0) - (b.rata ?? 0))[0];
+  return (<>
+    <div className="card lk-atas">
+      <PilihPeriode p={d?.periode ?? null} ubah={(jenis, tanggal) => setPilih({ jenis, tanggal })} />
+      <div className="lk-atas-kanan">
+        <select value={urut} onChange={(e) => setUrut(e.target.value as typeof urut)} style={{ width: 'auto' }} aria-label="Urutkan">
+          <option value="rata">Urut: utilisasi tertinggi</option><option value="orang">Urut: jumlah orang</option><option value="nama">Urut: nama divisi</option></select>
+        <button className="btn ghost sm auto" disabled={!daftar.length} onClick={ekspor}><Ikon n="download" />Excel</button></div>
+    </div>
+    {!d ? <div className="card"><div className="skel" style={{ height: 260 }} /></div> : !daftar.length ? <div className="card"><div className="empty">Belum ada data karyawan.</div></div> : (<>
+      <div className="statgrid lk-stat">
+        <div className="stat"><span className="si"><Ikon n="layers" /></span><div className="k">Divisi</div><div className="v">{daftar.length}</div></div>
+        <div className="stat"><span className="si"><Ikon n="chart-pie" /></span><div className="k">Rata-rata semua divisi</div><div className="v">{d.stat.rata == null ? '—' : d.stat.rata + '%'}</div></div>
+        <div className="stat"><span className="si"><Ikon n="circle-alert" /></span><div className="k">Tertinggi</div><div className="v lk-dv-stat">{tertinggi ? <>{tertinggi.rata}%<small>{tertinggi.nama}</small></> : '—'}</div></div>
+        <div className="stat"><span className="si"><Ikon n="hourglass" /></span><div className="k">Terendah</div><div className="v lk-dv-stat">{terendah ? <>{terendah.rata}%<small>{terendah.nama}</small></> : '—'}</div></div>
+      </div>
+      <div className="card">
+        <h3><Ikon n="chart-pie" />Rata-rata Utilisasi per Divisi</h3>
+        <div className="tiny muted" style={{ marginBottom: 10 }}>Rata-rata utilisasi anggota yang sudah mengisi catatan kerja. Area hijau = batas optimal {d.batas.bawah}–{d.batas.atas}%.
+          Bilah kecil di bawahnya = sebaran status anggota. Klik divisi untuk membuka rincian anggotanya.</div>
+        <div className="lk-dv">{daftar.map((x) => {
+          const on = buka === x.nama;
+          return (<div key={x.nama} className={'lk-dv-item' + (on ? ' on' : '')}>
+            <button type="button" className="lk-dv-baris" onClick={() => setBuka(on ? null : x.nama)} aria-expanded={on}
+              title={`${x.nama}: rata-rata ${x.rata == null ? '—' : x.rata + '%'} · ${x.terisi}/${x.anggota.length} orang sudah mengisi · ${jam(x.menit)} dari kapasitas ${jam(x.kapasitas)}`}>
+              <span className="lk-dv-nama"><b>{x.nama}</b><span className="tiny muted">{x.anggota.length} orang · {x.terisi} mengisi</span></span>
+              <span className="lk-dv-grafik">
+                <span className="lk-dv-bar">
+                  <span className="lk-dv-pita" style={{ left: (d.batas.bawah / skala) * 100 + '%', width: ((d.batas.atas - d.batas.bawah) / skala) * 100 + '%' }} />
+                  <i className={WARNA_BEBAN[x.status]} style={{ width: Math.min(100, ((x.rata ?? 0) / skala) * 100) + '%' }} />
+                </span>
+                <span className="lk-dv-sebaran" aria-label="Sebaran status">{(['overload', 'optimal', 'underload', 'belum'] as const).filter((k) => x.n[k]).map((k) =>
+                  <i key={k} className={WARNA_BEBAN[k]} style={{ flex: x.n[k] }} title={`${LABEL_ST[k]}: ${x.n[k]} orang`} />)}</span>
+              </span>
+              <span className="lk-baris-nilai"><b className={'lk-util ' + WARNA_BEBAN[x.status]}>{x.rata == null ? '—' : x.rata + '%'}</b>
+                <span className={'badge lk-st ' + WARNA_BEBAN[x.status]}><Ikon n={IKON_ST[x.status]} />{LABEL_ST[x.status]}</span></span>
+              <Ikon n={on ? 'chevron-up' : 'chevron-down'} />
+            </button>
+            {on && <div className="lk-dv-detail">
+              <div className="lk-dv-ringkas">{(['overload', 'optimal', 'underload', 'belum'] as const).map((k) =>
+                <span key={k} className={'badge lk-st ' + WARNA_BEBAN[k]}><Ikon n={IKON_ST[k]} />{LABEL_ST[k]} {x.n[k]}</span>)}
+                <span className="tiny muted">Total {jam(x.menit)} dari kapasitas {jam(x.kapasitas)}</span></div>
+              <div className="lk-tabel">{x.anggota.map((a) => (
+                <button key={a.userId} type="button" className="lk-baris" onClick={() => lihat(a)}>
+                  <span className="lk-nama"><b>{a.nama}</b><span className="tiny muted">{a.jabatan}</span></span>
+                  <span className="lk-baris-meter"><MeterUtilisasi r={a} batas={d.batas} ringkas /><span className="tiny muted">{jam(a.menit)} dari kapasitas {jam(a.kapasitas)} · {a.jumlah} pekerjaan</span></span>
+                  <span className="lk-baris-nilai"><b className={'lk-util ' + WARNA_BEBAN[a.status]}>{a.utilisasi == null ? '—' : a.utilisasi + '%'}</b>
+                    <span className={'badge lk-st ' + WARNA_BEBAN[a.status]}>{a.statusLabel}</span></span>
+                </button>))}</div>
+            </div>}
+          </div>);
+        })}</div>
+        <div className="lk-legenda tiny"><span className="lk-sel hijau">Optimal</span><span className="lk-sel kuning">Underload</span><span className="lk-sel merah">Overload</span><span className="lk-sel abu">Belum mengisi</span></div>
       </div>
     </>)}
   </>);
