@@ -7,7 +7,7 @@ import {
 } from '@/lib/aturan';
 import { hitungAbsensi } from '@/lib/absensiHitung';
 import { beriTahu } from '@/lib/notifikasi';
-import { jadwalKerjaSah, setgInt, setSetting, settingsPublik } from '@/lib/pengaturan';
+import { jadwalKerjaSah, setgInt, setSetting, settingsPublik, simpanJadwalKerja } from '@/lib/pengaturan';
 import { absRow, ambilBiodata, userPublik } from '@/lib/format';
 import { epoch, POLA_JAM, POLA_TGL, sekarangSql, tambahHari, tglWIB } from '@/lib/waktu';
 import type { KumpulanAksi } from '../daftar';
@@ -350,7 +350,7 @@ export const aksiAdmin: KumpulanAksi = {
       const jk = jadwalKerjaSah(m.jadwal_kerja);
       if (!jk) gagal('Jam kerja tidak sah: isi jam masuk & pulang (JJ:MM) dengan jam pulang setelah jam masuk');
       if (!Object.values(jk).some(Boolean)) gagal('Minimal satu hari kerja dalam seminggu');
-      await setSetting('jadwal_kerja', JSON.stringify(jk));
+      await simpanJadwalKerja(jk);
     }
     await logAksi(u.id, 'ubah_pengaturan');
     return { settings: await settingsPublik() };

@@ -4,7 +4,8 @@
 import { q } from '@/lib/db';
 import { gagal } from '@/lib/http';
 import { logAksi, need } from '@/lib/aturan';
-import { jadwalKerja, jadwalKerjaSah, setSetting, settings, settingsPublik } from '@/lib/pengaturan';
+import { batalJadwalKerja, jadwalKerja, jadwalKerjaSah, riwayatJadwal, setSetting, settings, settingsPublik, simpanJadwalKerja } from '@/lib/pengaturan';
+import { tglWIB } from '@/lib/waktu';
 import { POLA_TGL } from '@/lib/waktu';
 import type { KumpulanAksi } from '../daftar';
 
@@ -71,15 +72,25 @@ export const aksiKebijakan: KumpulanAksi = {
     await need(['admin']);
     const s = await settings();
     return { nilai: Object.fromEntries(SPEK_ATURAN.map((sp) => [sp.k, nilaiTersimpan(sp, s)])), bawaan: Object.fromEntries(SPEK_ATURAN.map((sp) => [sp.k, sp.jenis === 'bool' ? Number(sp.bawaan) === 1 : sp.bawaan])),
-      jadwalKerja: await jadwalKerja() };
+      jadwalKerja: await jadwalKerja(), jadwalTerjadwal: (await riwayatJadwal()).filter((x) => x.mulai > tglWIB()) };
   },
 
   /* simpan sebagian aturan (satu bagian / tab); hanya kunci yang dikenal, divalidasi batasnya */
+  /* batalkan perubahan jam kerja yang belum berlaku */
+  async kb_batal_jadwal(m) {
+    const u = await need(['admin']);
+    const mulai = String(m.mulai ?? '');
+    if (!(await batalJadwalKerja(mulai))) gagal('Jadwal tidak ditemukan atau sudah berlaku');
+    await logAksi(u.id, 'ubah_aturan', `Batal perubahan jam kerja mulai ${mulai}`);
+    return { pesan: 'Perubahan jam kerja terjadwal dibatalkan' };
+  },
+
   async kb_simpan(m) {
     const u = await need(['admin']);
     const lama = await settings(), ubah: string[] = [];
     const data = (m.nilai && typeof m.nilai === 'object' ? m.nilai : {}) as Record<string, unknown>;
     const simpan: [string, string][] = [];
+    let jadwalBaru: { jk: ReturnType<typeof jadwalKerjaSah> & object; mulai: string } | null = null;
     for (const [k, v] of Object.entries(data)) {
       const sp = SPEK_ATURAN.find((x) => x.k === k);
       if (!sp) gagal('Aturan tidak dikenal: ' + k);
@@ -101,15 +112,21 @@ export const aksiKebijakan: KumpulanAksi = {
       const jk = jadwalKerjaSah(m.jadwalKerja);
       if (!jk) gagal('Jam kerja tidak sah: isi jam masuk & pulang (JJ:MM) dengan jam pulang setelah jam masuk');
       if (!Object.values(jk).some(Boolean)) gagal('Minimal satu hari kerja dalam seminggu');
-      const jl = await jadwalKerja();
+      // jadwalMulai (opsional, tanggal setelah hari ini) = jam kerja baru dijadwalkan berlaku mulai tanggal itu
+      const mulai = String(m.jadwalMulai ?? '').trim();
+      if (mulai && !/^\d{4}-\d{2}-\d{2}$/.test(mulai)) gagal('Tanggal mulai berlaku tidak sah');
+      const terjadwal = !!mulai && mulai > tglWIB();
+      const jl = await jadwalKerja(terjadwal ? mulai : undefined);
+      const awal = ubah.length;
       for (let d = 1; d <= 7; d++) {
         const a = jl[d] ? jl[d]!.join('–') : 'libur', b = jk[d] ? jk[d]!.join('–') : 'libur';
-        if (a !== b) ubah.push(`Jam kerja ${HARI[d]}: ${a} → ${b}`);
+        if (a !== b) ubah.push(`Jam kerja ${HARI[d]}${terjadwal ? ` (mulai ${mulai})` : ''}: ${a} → ${b}`);
       }
-      if (ubah.some((x) => x.startsWith('Jam kerja '))) simpan.push(['jadwal_kerja', JSON.stringify(jk)]);
+      if (ubah.length > awal) jadwalBaru = { jk, mulai: terjadwal ? mulai : '' };
     }
     if (!ubah.length) return { pesan: 'Tidak ada perubahan', settings: await settingsPublik() };
     for (const [k, v] of simpan) await setSetting(k, v);
+    if (jadwalBaru) await simpanJadwalKerja(jadwalBaru.jk, jadwalBaru.mulai);
     await logAksi(u.id, 'ubah_aturan', ubah.join('; ').slice(0, 1000));
     return { pesan: `${ubah.length} aturan diperbarui`, ubah, settings: await settingsPublik() };
   },

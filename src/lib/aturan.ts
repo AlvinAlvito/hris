@@ -205,7 +205,7 @@ export async function liburResmi(tgl: string): Promise<Baris | null> {
   return (await kalenderLibur())[tgl] ?? null;
 }
 /* jam kerja kantor pada satu tanggal (staf non-shift); null = libur mingguan */
-export async function jamKerjaHari(tgl: string): Promise<JamHari> { return (await jadwalKerja())[hariIso(tgl)] ?? null; }
+export async function jamKerjaHari(tgl: string): Promise<JamHari> { return (await jadwalKerja(tgl))[hariIso(tgl)] ?? null; }
 export async function hariLiburJadwal(): Promise<number[]> {
   const jk = await jadwalKerja();
   return [1, 2, 3, 4, 5, 6, 7].filter((d) => !jk[d]);
@@ -336,7 +336,7 @@ export async function targetMenit(u: User, sh: Baris | null, tgl?: string): Prom
     if (bawaan) return durasiShift(bawaan);
   }
   if (u.jam_mode === 'fleksibel') return Number(u.target_menit);
-  const jk = await jadwalKerja();
+  const jk = await jadwalKerja(tgl);
   const j = (tgl ? jk[hariIso(tgl)] : null) ?? jk[1] ?? Object.values(jk).find(Boolean) ?? ['08:00', '17:00'];
   return menitAntara(j[0], j[1]);
 }

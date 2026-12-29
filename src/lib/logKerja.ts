@@ -47,7 +47,7 @@ export function statusBeban(utilisasi: number | null, adaLog: boolean, bawah: nu
 export async function kapasitas(users: Baris[], dari: string, sampai: string) {
   const hasil: Record<number, { menit: number; hariKerja: number; perHari: Record<string, number> }> = {};
   if (!users.length) return hasil;
-  const ids = inList(users.map((u) => u.id)), hariIni = tglWIB(), set = await pengaturanLog(), jk = await jadwalKerja();
+  const ids = inList(users.map((u) => u.id)), hariIni = tglWIB(), set = await pengaturanLog();
   const shift = new Map((await q('SELECT id, jam_masuk, jam_pulang, lintas_hari FROM shift')).map((s) => [s.id as number, s]));
   const durShift = (id: number | null | undefined) => {
     const s = id ? shift.get(id) : null;
@@ -75,7 +75,7 @@ export async function kapasitas(users: Baris[], dari: string, sampai: string) {
       else if ((u.jam_mode ?? 'tetap') !== 'shift' && (await liburResmi(t))) jadwal = 0;
       else if (u.jam_mode === 'shift') jadwal = durShift(u.shift_id);
       else if (u.jam_mode === 'fleksibel') jadwal = Number(u.target_menit) || set.jamEfektif;
-      else { const j = jk[hariIso(t)]; jadwal = j ? menit(j[1]) - menit(j[0]) : 0; }
+      else { const j = (await jadwalKerja(t))[hariIso(t)]; jadwal = j ? menit(j[1]) - menit(j[0]) : 0; }
       if (!jadwal || cuti[u.id]?.has(t)) continue;
       const jenisIzin = izin[u.id]?.[t];
       let m = Math.min(set.jamEfektif, jadwal);

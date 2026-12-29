@@ -23,9 +23,9 @@ export default function Aturan() {
   const { galat, toast, setSettings } = useAplikasi();
   const [tab, setTab] = useState('absen');
   const [d, setD] = useState<Data | null>(null), [v, setV] = useState<Data>({}), [jk, setJk] = useState<Data>({});
-  const [riwayat, setRiwayat] = useState<Data[] | null>(null), [kirim, setKirim] = useState(false);
+  const [riwayat, setRiwayat] = useState<Data[] | null>(null), [kirim, setKirim] = useState(false), [mulaiJk, setMulaiJk] = useState('');
   const muat = useCallback(() => {
-    api<Data>('kb_ambil', {}, true).then((x) => { setD(x); setV(x.nilai); setJk(x.jadwalKerja); }).catch(galat);
+    api<Data>('kb_ambil', {}, true).then((x) => { setD(x); setV(x.nilai); setJk(x.jadwalKerja); setMulaiJk(''); }).catch(galat);
     api<Data[]>('kb_riwayat', {}, true).then(setRiwayat).catch(() => setRiwayat([]));
   }, [galat]);
   useEffect(() => { muat(); }, [muat]);
@@ -33,12 +33,12 @@ export default function Aturan() {
   if (!d) return <div className="card"><div className="skel" style={{ height: 320 }} /></div>;
 
   const kunci = TAB.find((t) => t[0] === tab)![3];
-  const berubah = kunci.some((k) => String(v[k]) !== String(d.nilai[k])) || (tab === 'absen' && JSON.stringify(jk) !== JSON.stringify(d.jadwalKerja));
+  const berubah = kunci.some((k) => String(v[k]) !== String(d.nilai[k])) || (tab === 'absen' && (JSON.stringify(jk) !== JSON.stringify(d.jadwalKerja) || !!mulaiJk));
   const set = (k: string, x: unknown) => setV((y) => ({ ...y, [k]: x }));
   const simpan = async () => {
     setKirim(true);
     try {
-      const r = await api<{ pesan: string; settings: Data; ubah?: string[] }>('kb_simpan', { nilai: Object.fromEntries(kunci.map((k) => [k, v[k]])), ...(tab === 'absen' ? { jadwalKerja: jk } : {}) });
+      const r = await api<{ pesan: string; settings: Data; ubah?: string[] }>('kb_simpan', { nilai: Object.fromEntries(kunci.map((k) => [k, v[k]])), ...(tab === 'absen' ? { jadwalKerja: jk, jadwalMulai: mulaiJk } : {}) });
       setSettings(r.settings as any); toast(r.pesan); muat();
     } catch (e) { galat(e); }
     setKirim(false);
@@ -53,7 +53,8 @@ export default function Aturan() {
     <div className="seg at-tab" style={{ marginBottom: 12 }}>{TAB.map(([k, ic, t]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}><Ikon n={ic} />{t}</button>)}</div>
 
     <div className="card at-isi">
-      {tab === 'absen' && <TabAbsen {...p} jk={jk} setJk={setJk} />}
+      {tab === 'absen' && <TabAbsen {...p} jk={jk} setJk={setJk} mulai={mulaiJk} setMulai={setMulaiJk} terjadwal={d.jadwalTerjadwal ?? []} sekarang={d.jadwalKerja}
+        batal={(m) => api<{ pesan: string }>('kb_batal_jadwal', { mulai: m }).then((r) => { toast(r.pesan); muat(); }).catch(galat)} />}
       {tab === 'potong' && <TabPotong {...p} />}
       {tab === 'lembur' && <TabLembur {...p} />}
       {tab === 'cuti' && <TabCuti {...p} />}
@@ -88,7 +89,16 @@ function Saklar({ v, set, k, judul, ket }: { v: Data; set: P['set']; k: string; 
 }
 
 /* ---------------- absensi & jam kerja ---------------- */
-function TabAbsen({ v, set, jk, setJk }: P & { jk: Data; setJk: (f: (x: Data) => Data) => void }) {
+const ringkasJadwal = (j: Data) => {
+  const teks = [1, 2, 3, 4, 5, 6, 7].map((h) => (j[h] ? `${j[h][0]}–${j[h][1]}` : 'libur'));
+  const grup: string[] = [];
+  for (let a = 0; a < 7;) { let b = a; while (b + 1 < 7 && teks[b + 1] === teks[a]) b++; grup.push(`${HARI[a + 1]}${b > a ? '–' + HARI[b + 1] : ''} ${teks[a]}`); a = b + 1; }
+  return grup.join(' · ');
+};
+const tglPanjang = (t: string) => new Date(t + 'T00:00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+function TabAbsen({ v, set, jk, setJk, mulai, setMulai, terjadwal, sekarang, batal }: P & { jk: Data; setJk: (f: (x: Data) => Data) => void; mulai: string; setMulai: (x: string) => void;
+  terjadwal: { mulai: string; jadwal: Data }[]; sekarang: Data; batal: (mulai: string) => void }) {
+  const besok = new Date(Date.now() + 864e5 + 7 * 36e5).toISOString().slice(0, 10);
   const [ingat, setIngat] = useState<Data>({});
   const ubah = (h: number, i: 0 | 1, x: string) => setJk((y) => ({ ...y, [h]: i === 0 ? [x, y[h][1]] : [y[h][0], x] }));
   const saklar = (h: number) => setJk((y) => { if (y[h]) { setIngat((g) => ({ ...g, [h]: y[h] })); return { ...y, [h]: null }; } return { ...y, [h]: ingat[h] ?? ['08:00', '17:00'] }; });
@@ -106,6 +116,17 @@ function TabAbsen({ v, set, jk, setJk }: P & { jk: Data; setJk: (f: (x: Data) =>
           <span className={'badge ' + (m > 0 ? 'b-gray' : 'b-red')}>{m > 0 ? `${Math.floor(m / 60)}j${m % 60 ? ` ${m % 60}m` : ''}` : 'jam salah'}</span></>)
           : <span className="badge b-gray jk-libur">Libur</span>}</div>);
     })}</div>
+    <div className="jk-berlaku">
+      <label className="jk-cek"><input type="checkbox" checked={!!mulai} onChange={(e) => { if (e.target.checked) setMulai(terjadwal[0]?.mulai ?? besok); else { setMulai(''); setJk(() => sekarang); } }} />
+        Jadwalkan: jam kerja di atas baru berlaku mulai tanggal tertentu</label>
+      {mulai && <><input type="date" min={besok} value={mulai} onChange={(e) => setMulai(e.target.value)} />
+        <span className="tiny muted">Hari sebelum tanggal ini tetap memakai jam kerja lama (keterlambatan, kapasitas beban kerja, dll. tidak ikut berubah).</span></>}
+    </div>
+    {terjadwal.length > 0 && <div className="jk-jadwal">{terjadwal.map((x) => (
+      <div key={x.mulai} className="note jk-jadwal-item"><Ikon n="calendar-days" /><div><b>Jam kerja baru mulai {tglPanjang(x.mulai)}</b><div className="tiny">{ringkasJadwal(x.jadwal)}</div>
+        <div className="tiny muted">Sekarang: {ringkasJadwal(sekarang)}</div></div>
+        <button className="btn ghost sm auto" onClick={() => { setJk(() => x.jadwal); setMulai(x.mulai); }}><Ikon n="pencil" />Ubah</button>
+        <button className="btn ghost sm auto" onClick={() => batal(x.mulai)}><Ikon n="x" />Batalkan</button></div>))}</div>}
     <div className="note" style={{ marginTop: 10 }}>Total <b>{Math.floor(total / 60)} jam{total % 60 ? ` ${total % 60} menit` : ''}</b> per minggu · {[1, 2, 3, 4, 5, 6, 7].filter((h) => jk[h]).length} hari kerja</div>
     <h3><Ikon n="fingerprint" />Absensi</h3>
     <div className="grid-3" style={{ gap: 12 }}>

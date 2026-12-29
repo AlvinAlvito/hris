@@ -1,6 +1,7 @@
 import { exec, q } from './db';
 import { hapusSementara, simpanSementara } from './konteks';
 import type { TarifLembur } from './lembur';
+import { tglWIB } from './waktu';
 
 /* Pengaturan disimpan di tabel settings (kunci–nilai). */
 export async function settings(): Promise<Record<string, string>> {
@@ -42,8 +43,39 @@ export function jadwalKerjaSah(v: unknown): JadwalKerja | null {
   }
   return hasil;
 }
-export async function jadwalKerja(): Promise<JadwalKerja> {
-  return jadwalKerjaSah(await setg('jadwal_kerja', '')) ?? JADWAL_KERJA_BAWAAN;
+/* Riwayat & jadwal terjadwal: perubahan jam kerja bisa diatur berlaku mulai tanggal tertentu.
+   'jadwal_kerja' = jam kerja dasar (sebelum perubahan pertama); 'jadwal_kerja_riwayat' = [{ mulai, jadwal }] urut naik.
+   Jam kerja suatu tanggal = entri terakhir yang mulai <= tanggal itu, sehingga perhitungan hari-hari lama tidak berubah. */
+export type PerubahanJadwal = { mulai: string; jadwal: JadwalKerja };
+export async function riwayatJadwal(): Promise<PerubahanJadwal[]> {
+  let o: unknown;
+  try { o = JSON.parse(await setg('jadwal_kerja_riwayat', '[]')); } catch { o = []; }
+  if (!Array.isArray(o)) return [];
+  return o.map((x) => ({ mulai: String(x?.mulai ?? ''), jadwal: jadwalKerjaSah(x?.jadwal) }))
+    .filter((x): x is PerubahanJadwal => /^\d{4}-\d{2}-\d{2}$/.test(x.mulai) && !!x.jadwal).sort((a, b) => a.mulai.localeCompare(b.mulai));
+}
+/* jam kerja yang berlaku pada tanggal tertentu (tanpa tanggal = hari ini) */
+export async function jadwalKerja(tgl?: string): Promise<JadwalKerja> {
+  const t = tgl ?? tglWIB(), r = (await riwayatJadwal()).filter((x) => x.mulai <= t).pop();
+  return r?.jadwal ?? jadwalKerjaSah(await setg('jadwal_kerja', '')) ?? JADWAL_KERJA_BAWAAN;
+}
+/* simpan jam kerja: tanpa 'mulai' (atau mulai <= hari ini) = ubah jam kerja yang sedang berlaku; mulai > hari ini = jadwalkan */
+export async function simpanJadwalKerja(jk: JadwalKerja, mulai = ''): Promise<void> {
+  const r = await riwayatJadwal(), hariIni = tglWIB();
+  if (mulai && mulai > hariIni) {
+    const baru = [...r.filter((x) => x.mulai !== mulai), { mulai, jadwal: jk }].sort((a, b) => a.mulai.localeCompare(b.mulai));
+    await setSetting('jadwal_kerja_riwayat', JSON.stringify(baru));
+    return;
+  }
+  const berlaku = r.filter((x) => x.mulai <= hariIni).pop();
+  if (berlaku) { berlaku.jadwal = jk; await setSetting('jadwal_kerja_riwayat', JSON.stringify(r)); }
+  else await setSetting('jadwal_kerja', JSON.stringify(jk));
+}
+export async function batalJadwalKerja(mulai: string): Promise<boolean> {
+  const r = await riwayatJadwal();
+  if (!r.some((x) => x.mulai === mulai && x.mulai > tglWIB())) return false;
+  await setSetting('jadwal_kerja_riwayat', JSON.stringify(r.filter((x) => x.mulai !== mulai)));
+  return true;
 }
 export async function setSetting(k: string, v: string | number): Promise<void> {
   await exec('INSERT INTO settings (k,v) VALUES (?,?) ON DUPLICATE KEY UPDATE v=VALUES(v)', [k, String(v)]);

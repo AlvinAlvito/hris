@@ -1270,3 +1270,13 @@ html.ka-kunci,html.ka-kunci body{overflow:hidden}
 .ms-rule div{display:flex;flex-direction:column;gap:3px;font-size:13px}.ms-rule span{color:var(--muted);line-height:1.45}
 .ms-rule.ya>svg{color:var(--success)}.ms-rule.tidak>svg{color:var(--warning)}.ms-rule.manual>svg{color:var(--primary)}
 .ms-filter{margin-bottom:12px}
+
+/* jam kerja terjadwal (Aturan & Kebijakan) */
+.jk-berlaku{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:12px}
+.jk-berlaku input[type=date]{width:auto}
+.jk-cek{display:flex;gap:8px;align-items:center;margin:0;font-weight:600;cursor:pointer}
+.jk-cek input{width:auto;margin:0}
+.jk-jadwal{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.jk-jadwal-item{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.jk-jadwal-item>svg{flex:none;color:var(--primary)}
+.jk-jadwal-item>div{flex:1;min-width:220px}
