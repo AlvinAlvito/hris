@@ -7,18 +7,20 @@ import { Ikon } from '@/components/Ikon';
 import { api } from '@/lib/klien/api';
 import { keExcel } from '@/lib/klien/excel';
 import { geserTgl, tglIndo, todayStr } from '@/lib/klien/format';
+import { unduhGambarTabel } from '@/lib/klien/gambarTabel';
+import { opsiGambarMakan, type BarisMakan, type DataMakan } from '@/lib/klien/makanSiang';
+import { useRouter } from 'next/navigation';
 
-type Baris = { userId: number; nama: string; nik: string; dept: string; jabatan: string; masuk: string; pulang: string; otomatis: boolean; dapat: boolean; alasan: string;
-  koreksi: { aksi: string; alasan: string; oleh: string; waktu: string } | null };
-type Data = { tanggal: string; batas: string; baris: Baris[]; karyawan: { id: number; nama: string; dept: string; nonaktif?: boolean }[];
-  stat: { dapat: number; otomatis: number; tambah: number; hapus: number; tidak: number } };
+type Baris = BarisMakan;
+type Data = DataMakan;
 
 export default function MakanSiang() {
   const { me, galat, toast, bukaSheet } = useAplikasi();
   const [tgl, setTgl] = useState(todayStr());
   const [d, setD] = useState<Data | null>(null);
   const [lihat, setLihat] = useState<'dapat' | 'tidak' | 'semua'>('dapat');
-  const [cari, setCari] = useState('');
+  const [cari, setCari] = useState(''), [gbr, setGbr] = useState(false);
+  const router = useRouter();
   const muat = useCallback(() => { api<Data>('makan_hari', { tanggal: tgl }, true).then(setD).catch(galat); }, [tgl, galat]);
   useEffect(() => { setD(null); muat(); }, [muat]);
   const tampil = useMemo(() => (d?.baris ?? []).filter((b) => (lihat === 'semua' || (lihat === 'dapat') === b.dapat)
@@ -31,6 +33,7 @@ export default function MakanSiang() {
   const kembalikan = (b: Baris) => api<{ pesan: string }>('makan_reset', { tanggal: tgl, userId: b.userId }).then((r) => { toast(r.pesan); muat(); }).catch(galat);
   const ekspor = () => d && keExcel(d.baris.filter((b) => b.dapat).map((b, n) => ({ No: n + 1, NIK: b.nik, Nama: b.nama, Divisi: b.dept, Jabatan: b.jabatan, 'Jam Masuk': b.masuk, 'Jam Pulang': b.pulang,
     Keterangan: b.koreksi ? `Ditambah manual${b.koreksi.alasan ? ': ' + b.koreksi.alasan : ''}` : b.alasan })), 'Makan Siang', 'makan-siang-' + d.tanggal).catch(galat);
+  const gambar = () => { if (!d) return; setGbr(true); unduhGambarTabel(opsiGambarMakan(d)).catch(galat).finally(() => setGbr(false)); };
 
   return (<>
     <div className="card ms-atas">
@@ -43,7 +46,9 @@ export default function MakanSiang() {
       </div>
       <div className="ms-aksi">
         <button className="btn sm auto" disabled={!d} onClick={tambahOrang}><Ikon n="plus" />Tambah orang</button>
+        <button className="btn ghost sm auto" disabled={!d?.stat.dapat || gbr} onClick={gambar} title="Unduh daftar penerima sebagai gambar JPG"><Ikon n="image" />{gbr ? 'Membuat…' : 'Gambar'}</button>
         <button className="btn ghost sm auto" disabled={!d?.stat.dapat} onClick={ekspor}><Ikon n="download" />Excel</button>
+        <button className="btn sm auto" disabled={!d?.stat.dapat} onClick={() => router.push('/dana?makan_siang=' + tgl)} title="Buat Pengajuan Dana ke Finance dari rekap ini"><Ikon n="hand-coins" />Ajukan ke Finance</button>
       </div>
     </div>
     {!d ? <div className="card"><div className="skel" style={{ height: 260 }} /></div> : (<>

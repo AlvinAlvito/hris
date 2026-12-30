@@ -33,7 +33,7 @@ function bungkus(ctx: CanvasRenderingContext2D, teks: string, lebar: number, mak
   return hasil.length ? hasil : [''];
 }
 
-export async function unduhGambarTabel(o: OpsiGambarTabel): Promise<void> {
+export async function buatGambarTabel(o: OpsiGambarTabel): Promise<Blob> {
   try { await document.fonts?.ready; } catch { /* font bawaan */ }
   const S = 2, PAD = 36, lebarTabel = o.kolom.reduce((a, k) => a + k.lebar, 0), W = lebarTabel + PAD * 2;
   const ukur = document.createElement('canvas').getContext('2d')!;
@@ -105,8 +105,13 @@ export async function unduhGambarTabel(o: OpsiGambarTabel): Promise<void> {
 
   const blob: Blob | null = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.92));
   if (!blob) throw new Error('Gambar gagal dibuat');
+  return blob;
+}
+export const namaFileGambar = (nama: string) => nama.replace(/[^\w.-]+/g, '-') + '.jpg';
+export async function unduhGambarTabel(o: OpsiGambarTabel): Promise<void> {
+  const blob = await buatGambarTabel(o);
   const url = URL.createObjectURL(blob), a = document.createElement('a');
-  a.href = url; a.download = o.namaFile.replace(/[^\w.-]+/g, '-') + '.jpg';
+  a.href = url; a.download = namaFileGambar(o.namaFile);
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }

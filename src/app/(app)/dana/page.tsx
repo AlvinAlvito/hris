@@ -4,14 +4,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAplikasi } from '@/components/Aplikasi';
 import { Ikon } from '@/components/Ikon';
 import { api } from '@/lib/klien/api';
-import { rupiah, tglPendek, waktuAjukan } from '@/lib/klien/format';
+import { rupiah, tglIndo, tglPendek, waktuAjukan } from '@/lib/klien/format';
 import { cekLampiran, siapkanLampiran } from '@/lib/klien/berkas';
+import { buatGambarTabel, namaFileGambar } from '@/lib/klien/gambarTabel';
+import { opsiGambarMakan, type DataMakan } from '@/lib/klien/makanSiang';
 
 type Ringkas = { id: number; nomor: string; kebutuhan: string; divisi: string; total: number; status: string; statusLabel: string; pengaju: string; nik: string;
   cairNominal: number | null; cairTanggal: string | null; catatan: string; diajukan: string; untukSaya?: boolean };
 type Rek = { nama: string; rekening: string; atasNama: string };
 type DataSaya = { item: Ringkas[]; bisaMenyetujui: boolean; perluSetuju: number; finsAktif: boolean; profil: { divisi: string; bank: Rek }; rekeningLain: Rek[]; divisi: string[] };
 type Baris = { item: string; qty: number; satuan: string; harga: number };
+/* isian awal formulir (mis. dari Rekap Makan Siang) */
+type Awal = { namaKebutuhan: string; keterangan: string; rincian: { item: string; qty: string; satuan: string; harga: string }[]; berkas: File[]; kunciHarga?: string; peringatan?: string };
+const KUNCI_HARGA_MAKAN = 'hris:harga-makan-siang';
 type Detail = Ringkas & { jabatan: string; keterangan: string; rincian: Baris[]; linkRincian: string; bank: Rek; atasan: { nama: string; waktu: string | null; catatan: string };
   perluLpj: boolean; lpj: { item: { item: string; nominal: number }[]; catatan: string } | null; lpjTotal: number | null; finsCatatan: string;
   lampiran: { id: number; jenis: string; nama: string; mime: string; ukuran: number; url: string }[];
@@ -46,6 +51,30 @@ export default function Dana() {
     if (u.get('tab') === 'persetujuan') setTab('persetujuan');
     const id = Number(u.get('id')); if (id) buka(id);
   }, [buka]);
+  // dari Rekap Makan Siang: ?makan_siang=YYYY-MM-DD membuka formulir yang sudah terisi + gambar rekap sebagai lampiran
+  const sudahMakan = useRef(false);
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('makan_siang');
+    if (!d || sudahMakan.current || !t || !/^\d{4}-\d{2}-\d{2}$/.test(t)) return;
+    sudahMakan.current = true;
+    window.history.replaceState(null, '', '/dana');
+    (async () => {
+      const m = await api<DataMakan>('makan_hari', { tanggal: t });
+      const n = m.stat.dapat;
+      if (!n) { galat(new Error('Tidak ada penerima makan siang pada ' + tglIndo(t))); return; }
+      const o = opsiGambarMakan(m), blob = await buatGambarTabel(o);
+      const berkas = new File([blob], namaFileGambar(o.namaFile), { type: 'image/jpeg' });
+      const judul = `Makan siang karyawan ${tglIndo(t)}`;
+      const sudah = d.item.find((x) => x.kebutuhan === judul && !['batal', 'ditolak', 'ditolak_atasan'].includes(x.status));
+      const awal: Awal = {
+        namaKebutuhan: judul, keterangan: `Makan siang ${n} karyawan pada ${tglIndo(t)}, sesuai Rekap Makan Siang HRIS (masuk kantor paling lambat pukul ${m.batas} dan tidak pulang lebih awal${m.stat.tambah ? `, termasuk ${m.stat.tambah} tambahan manual` : ''}). Daftar penerima terlampir.`,
+        rincian: [{ item: 'Makan siang karyawan', qty: String(n), satuan: 'porsi', harga: localStorage.getItem(KUNCI_HARGA_MAKAN) ?? '' }],
+        berkas: [berkas], kunciHarga: KUNCI_HARGA_MAKAN,
+        peringatan: sudah ? `Makan siang tanggal ini sudah pernah diajukan (${sudah.nomor || 'draf'} · ${sudah.statusLabel}). Pastikan tidak mengajukan dua kali.` : undefined,
+      };
+      bukaSheet(<FormDana data={d} lama={null} awal={awal} selesai={segar} />, { besar: true });
+    })().catch(galat);
+  }, [d, bukaSheet, galat, segar]);
   return (<>
     <div className="card dn-kepala"><div><h3 style={{ margin: 0 }}><Ikon n="hand-coins" />Pengajuan Dana</h3>
       <div className="tiny muted">Ajukan dana kebutuhan divisi. Pengajuan langsung diproses Finance (verifikasi → transfer). Bukti transfer akan muncul di sini saat selesai.</div></div>
@@ -88,13 +117,13 @@ function Persetujuan({ buka }: { buka: (id: number) => void }) {
 }
 
 /* ---------------- form ---------------- */
-function FormDana({ data, lama, selesai }: { data: DataSaya; lama: Detail | null; selesai: () => void }) {
+function FormDana({ data, lama, awal, selesai }: { data: DataSaya; lama: Detail | null; awal?: Awal; selesai: () => void }) {
   const { tutupSheet, toast, galat } = useAplikasi();
-  const [v, setV] = useState({ divisi: lama?.divisi ?? data.profil.divisi, namaKebutuhan: lama?.kebutuhan ?? '', keterangan: lama?.keterangan ?? '', linkRincian: lama?.linkRincian ?? '',
+  const [v, setV] = useState({ divisi: lama?.divisi ?? data.profil.divisi, namaKebutuhan: lama?.kebutuhan ?? awal?.namaKebutuhan ?? '', keterangan: lama?.keterangan ?? awal?.keterangan ?? '', linkRincian: lama?.linkRincian ?? '',
     bankNama: lama?.bank.nama ?? data.profil.bank.nama, bankRekening: lama?.bank.rekening ?? data.profil.bank.rekening, bankAtasNama: lama?.bank.atasNama ?? data.profil.bank.atasNama });
   const [rincian, setRincian] = useState<{ item: string; qty: string; satuan: string; harga: string }[]>(lama?.rincian.length
-    ? lama.rincian.map((r) => ({ item: r.item, qty: String(r.qty), satuan: r.satuan, harga: String(r.harga) })) : [{ item: '', qty: '1', satuan: '', harga: '' }]);
-  const [berkas, setBerkas] = useState<File[]>([]), [hapus, setHapus] = useState<number[]>([]), [kirim, setKirim] = useState(false);
+    ? lama.rincian.map((r) => ({ item: r.item, qty: String(r.qty), satuan: r.satuan, harga: String(r.harga) })) : awal?.rincian ?? [{ item: '', qty: '1', satuan: '', harga: '' }]);
+  const [berkas, setBerkas] = useState<File[]>(awal?.berkas ?? []), [hapus, setHapus] = useState<number[]>([]), [kirim, setKirim] = useState(false);
   const total = rincian.reduce((a, r) => a + (Number(r.qty.replace(',', '.')) || 0) * angka(r.harga), 0);
   const lampLama = (lama?.lampiran ?? []).filter((x) => x.jenis === 'bukti' && !hapus.includes(x.id));
   const rekPilihan = [data.profil.bank, ...data.rekeningLain].filter((r, i, a) => r.rekening && a.findIndex((x) => x.rekening === r.rekening) === i);
@@ -127,11 +156,14 @@ function FormDana({ data, lama, selesai }: { data: DataSaya; lama: Detail | null
       const lampiranBaru = await Promise.all(berkas.map((f) => siapkanLampiran(f)));
       const r = await api<{ pesan: string }>('dana_simpan', { id: lama?.id ?? 0, aksi, ...v, lampiranBaru, hapusLampiran: hapus,
         rincian: rincian.map((x) => ({ item: x.item, qty: Number(x.qty.replace(',', '.')) || 0, satuan: x.satuan, harga: angka(x.harga) })) });
+      if (awal?.kunciHarga && angka(rincian[0]?.harga ?? '') > 0) localStorage.setItem(awal.kunciHarga, String(angka(rincian[0].harga)));   // harga per porsi diingat untuk pengajuan berikutnya
       toast(r.pesan); tutupSheet(); selesai();
     } catch (e) { galat(e); setKirim(false); }
   };
   return (<>
     <BilahTutup judul={lama ? 'Ubah Pengajuan Dana' : 'Ajukan Dana'} />
+    {awal?.peringatan && <div className="warn">{awal.peringatan}</div>}
+    {awal?.kunciHarga && !lama && <div className="note">Terisi otomatis dari <b>Rekap Makan Siang</b>: jumlah porsi dan gambar daftar penerima sudah terlampir. Isi <b>harga per porsi</b>, cek rekening, lalu klik <b>Kirim ke Finance</b>.</div>}
     {lama?.status === 'revisi' && lama.finsCatatan && <div className="warn">Catatan Finance: {lama.finsCatatan}</div>}
     {lama?.status === 'ditolak_atasan' && lama.atasan.catatan && <div className="warn">Catatan atasan: {lama.atasan.catatan}</div>}
     <div className="row"><div><label>Divisi *</label><select value={v.divisi} onChange={(e) => setV({ ...v, divisi: e.target.value })}><option value="">— pilih —</option>
