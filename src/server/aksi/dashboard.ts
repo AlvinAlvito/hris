@@ -52,7 +52,9 @@ async function rincianTanggal(t: string, kartu: string) {
   const hariIni = tglWIB();
   if (!POLA_TGL.test(t) || t < '2020-01-01' || t > tambahHari(hariIni, 366)) gagal('Tanggal tidak valid.');
   if (kartu !== 'cuti' && t > hariIni) gagal('Tanggal tersebut belum terjadi, belum ada data absensi.');
-  const users = await q(SQL_USERS);
+  // karyawan yang sudah keluar tetap muncul untuk tanggal sebelum (dan pada) tanggal keluarnya
+  const users = await q(`SELECT u.*, c.nama cnama FROM users u LEFT JOIN cabang c ON c.id=u.cabang_id
+    WHERE (u.aktif=1 OR (u.tgl_keluar IS NOT NULL AND u.tgl_keluar >= ?)) AND (u.tgl_keluar IS NULL OR u.tgl_keluar >= ?) AND u.role<>'direktur'`, [t, t]);
   const { ket, cuti } = await cutiKetPada(t);
   const izin = await izinHadirPada(t);
   const peta = t <= hariIni ? await statusHarian(users, t, t) : null;

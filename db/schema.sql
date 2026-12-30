@@ -88,6 +88,7 @@ CREATE TABLE IF NOT EXISTS users (
   kontrak_mulai DATE         NULL,
   kontrak_selesai DATE       NULL,
   tgl_keluar    DATE         NULL,
+  alasan_keluar VARCHAR(255) NOT NULL DEFAULT '',   -- diisi saat dinonaktifkan (resign, kontrak habis, dll)
   -- ---- biodata ----
   jk            ENUM('','L','P') NOT NULL DEFAULT '',
   tempat_lahir  VARCHAR(80)  NOT NULL DEFAULT '',

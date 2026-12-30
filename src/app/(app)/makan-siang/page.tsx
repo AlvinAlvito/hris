@@ -10,7 +10,7 @@ import { geserTgl, tglIndo, todayStr } from '@/lib/klien/format';
 
 type Baris = { userId: number; nama: string; nik: string; dept: string; jabatan: string; masuk: string; pulang: string; otomatis: boolean; dapat: boolean; alasan: string;
   koreksi: { aksi: string; alasan: string; oleh: string; waktu: string } | null };
-type Data = { tanggal: string; batas: string; baris: Baris[]; karyawan: { id: number; nama: string; dept: string }[];
+type Data = { tanggal: string; batas: string; baris: Baris[]; karyawan: { id: number; nama: string; dept: string; nonaktif?: boolean }[];
   stat: { dapat: number; otomatis: number; tambah: number; hapus: number; tidak: number } };
 
 export default function MakanSiang() {
@@ -106,7 +106,7 @@ function FormKoreksi({ tanggal, aksi, orang, selesai }: { tanggal: string; aksi:
   </div>);
 }
 
-function PilihKaryawan({ tanggal, karyawan, selesai }: { tanggal: string; karyawan: { id: number; nama: string; dept: string }[]; selesai: (pesan: string) => void }) {
+function PilihKaryawan({ tanggal, karyawan, selesai }: { tanggal: string; karyawan: { id: number; nama: string; dept: string; nonaktif?: boolean }[]; selesai: (pesan: string) => void }) {
   const { galat, tutupSheet } = useAplikasi();
   const [cari, setCari] = useState(''), [pilih, setPilih] = useState<number | null>(null), [alasan, setAlasan] = useState(''), [kirim, setKirim] = useState(false);
   const daftar = karyawan.filter((k) => !cari || (k.nama + ' ' + k.dept).toLowerCase().includes(cari.toLowerCase())).slice(0, 60);
@@ -116,7 +116,7 @@ function PilihKaryawan({ tanggal, karyawan, selesai }: { tanggal: string; karyaw
     <h3 style={{ marginTop: 0 }}>Tambah orang · {tglIndo(tanggal)}</h3>
     <input autoFocus placeholder="Cari nama atau divisi…" value={cari} onChange={(e) => setCari(e.target.value)} />
     <div className="ms-pilih">{!daftar.length ? <div className="empty">Tidak ditemukan.</div> : daftar.map((k) => (
-      <button key={k.id} type="button" className={pilih === k.id ? 'on' : ''} onClick={() => setPilih(k.id)}><b>{k.nama}</b><span className="tiny muted">{k.dept || '—'}</span>
+      <button key={k.id} type="button" className={pilih === k.id ? 'on' : ''} onClick={() => setPilih(k.id)}><b>{k.nama}{k.nonaktif && <> <span className="badge b-gray">Nonaktif</span></>}</b><span className="tiny muted">{k.dept || '—'}</span>
         {pilih === k.id && <Ikon n="check" />}</button>))}</div>
     <label>Alasan (opsional)</label>
     <input placeholder="mis. lupa absen, tamu rapat" value={alasan} maxLength={255} onChange={(e) => setAlasan(e.target.value)} />

@@ -67,7 +67,8 @@ export const aksiRekap: KumpulanAksi = {
     if (!POLA_TGL.test(tgl)) tgl = tglWIB();
     const cid = i(m, 'cabangId');
     const users = await q(`SELECT u.*, c.nama cnama FROM users u LEFT JOIN cabang c ON c.id=u.cabang_id
-      WHERE u.aktif=1 AND u.role<>'direktur'${cid ? ' AND u.cabang_id=?' : ''}${sqlCakupan(tim, 'u.id')} ORDER BY u.nama`, cid ? [cid] : []);
+      WHERE (u.aktif=1 OR (u.tgl_keluar IS NOT NULL AND u.tgl_keluar >= ?)) AND (u.tgl_keluar IS NULL OR u.tgl_keluar >= ?)
+      AND u.role<>'direktur'${cid ? ' AND u.cabang_id=?' : ''}${sqlCakupan(tim, 'u.id')} ORDER BY u.nama`, cid ? [tgl, tgl, cid] : [tgl, tgl]);
     const peta = await statusHarian(users, tgl, tgl);
     const abs = new Map<number, Record<string, any>>();
     if (users.length)

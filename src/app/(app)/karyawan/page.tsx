@@ -35,6 +35,37 @@ const tebakLevel = (jab: string) => {
 };
 const formatRp = (x: string | number) => { const n = parseInt(String(x ?? '').replace(/\D/g, ''), 10); return Number.isFinite(n) ? n.toLocaleString('id-ID') : ''; };
 
+const ALASAN_KELUAR = ['Resign (mengundurkan diri)', 'Kontrak berakhir', 'Pemutusan hubungan kerja', 'Pensiun', 'Meninggal dunia', 'Lainnya'];
+/* nonaktifkan karyawan yang keluar: tidak bisa login, tidak dihitung aktif, datanya tetap tersimpan */
+function NonaktifkanKaryawan({ u, selesai }: { u: Data; selesai: () => void }) {
+  const { tutupSheet, toast, galat } = useAplikasi();
+  const [tgl, setTgl] = useState(todayStr()), [pilih, setPilih] = useState(''), [lain, setLain] = useState(''), [kirim, setKirim] = useState(false);
+  const alasan = pilih === 'Lainnya' ? lain.trim() : pilih;
+  const simpan = () => { setKirim(true);
+    api<{ pesan: string }>('adm_user_nonaktif', { id: u.id, tglKeluar: tgl, alasan }).then((r) => { tutupSheet(); toast(r.pesan); selesai(); }).catch((e) => { setKirim(false); galat(e); }); };
+  return (<div>
+    <h3 style={{ marginTop: 0 }}><Ikon n="user-x" />Nonaktifkan {u.nama}</h3>
+    <div className="note">Akun tidak bisa login lagi dan tidak dihitung sebagai karyawan aktif. Absensi, cuti, lembur, gaji, dan data lainnya <b>tetap tersimpan</b>, dan tetap muncul di rekap tanggal sebelum ia keluar. Bisa diaktifkan kembali kapan saja.</div>
+    <label>Tanggal keluar (hari kerja terakhir)</label>
+    <input type="date" value={tgl} min={u.tglMasuk || undefined} onChange={(e) => setTgl(e.target.value)} />
+    <label>Alasan keluar</label>
+    <select value={pilih} onChange={(e) => setPilih(e.target.value)}><option value="">— pilih alasan —</option>{ALASAN_KELUAR.map((a) => <option key={a} value={a}>{a}</option>)}</select>
+    {pilih === 'Lainnya' && <input style={{ marginTop: 8 }} placeholder="Tuliskan alasannya" maxLength={255} value={lain} onChange={(e) => setLain(e.target.value)} />}
+    <button className="btn red" style={{ marginTop: 14 }} disabled={!alasan || !tgl || kirim} onClick={simpan}><Ikon n="user-x" />{kirim ? 'Menyimpan…' : 'Nonaktifkan'}</button>
+  </div>);
+}
+function AktifkanKaryawan({ u, selesai }: { u: Data; selesai: () => void }) {
+  const { tutupSheet, toast, galat } = useAplikasi();
+  const [kirim, setKirim] = useState(false);
+  const simpan = () => { setKirim(true);
+    api<{ pesan: string }>('adm_user_aktifkan', { id: u.id }).then((r) => { tutupSheet(); toast(r.pesan); selesai(); }).catch((e) => { setKirim(false); galat(e); }); };
+  return (<div>
+    <h3 style={{ marginTop: 0 }}><Ikon n="user-check" />Aktifkan kembali {u.nama}?</h3>
+    <div className="note">{u.tglKeluar ? <>Tercatat keluar {tglPendek(u.tglKeluar)}{u.alasanKeluar && <> ({u.alasanKeluar})</>}. </> : null}Setelah diaktifkan, akun bisa login lagi dengan PIN lamanya, dan tanggal serta alasan keluar dihapus.</div>
+    <button className="btn" style={{ marginTop: 14 }} disabled={kirim} onClick={simpan}><Ikon n="user-check" />{kirim ? 'Menyimpan…' : 'Aktifkan kembali'}</button>
+  </div>);
+}
+
 export default function Karyawan() {
   const { bukaSheet, galat } = useAplikasi();
   const [list, setList] = useState<Data[] | null>(null);
@@ -42,6 +73,7 @@ export default function Karyawan() {
   const [org, setOrg] = useState<DataOrganisasi | null>(null);
   const [kontrak, setKontrak] = useState<Data[]>([]);
   const [cari, setCari] = useState('');
+  const [lihat, setLihat] = useState<'aktif' | 'nonaktif' | 'semua'>('aktif');
 
   const muat = useCallback(() => {
     Promise.all([api<Data[]>('adm_users'), api<Data[]>('adm_cabang', {}, true)])
@@ -69,10 +101,11 @@ export default function Karyawan() {
     'Pola Jam': u.jamMode, 'Shift Bawaan': u.shiftNama || '', 'Target Jam/Hari': u.jamMode === 'fleksibel' && !u.targetMenit ? 'Tanpa target' : u.targetMenit / 60, 'Jam Inti': u.intiMulai ? u.intiMulai + '–' + u.intiSelesai : '',
     'Tanggal Masuk': u.tglMasuk, 'Masa Kerja': masaKerjaTeks(u.masaKerjaBulan), Status: STATUS_KERJA[u.statusKerja] || '', 'Kontrak Selesai': u.kontrakSelesai || '',
     'Hak Cuti': u.cutiAktif ? 'Aktif' : 'Nonaktif', Jatah: u.jatahEfektif, Terpakai: u.terpakai, Sisa: u.sisa, 'Mode Absen': u.lokasiMode,
-    'No HP': u.noHp, Email: u.email, Alamat: u.alamat, 'Status Akun': u.aktif ? 'Aktif' : 'Nonaktif',
+    'No HP': u.noHp, Email: u.email, Alamat: u.alamat, 'Status Akun': u.aktif ? 'Aktif' : 'Nonaktif', 'Tanggal Keluar': u.tglKeluar || '', 'Alasan Keluar': u.alasanKeluar || '',
   })), 'Karyawan', 'data-karyawan-' + todayStr())).catch(galat);
   const q = cari.trim().toLowerCase();
-  const tampil = (list ?? []).filter((u) => !q || `${u.nama} ${u.nik} ${u.jabatan} ${u.dept} ${labelLevel(u.levelJabatan)}`.toLowerCase().includes(q));
+  const nAktif = (list ?? []).filter((u) => u.aktif).length, nNonaktif = (list ?? []).length - nAktif;
+  const tampil = (list ?? []).filter((u) => lihat === 'semua' || (lihat === 'aktif') === !!u.aktif).filter((u) => !q || `${u.nama} ${u.nik} ${u.jabatan} ${u.dept} ${labelLevel(u.levelJabatan)}`.toLowerCase().includes(q));
 
   return (<>
     {kontrak.length > 0 && (
@@ -86,7 +119,7 @@ export default function Karyawan() {
             <button className="btn ghost sm auto" style={{ marginTop: 8 }} onClick={() => profil(k.id)}><Ikon n="eye" />Lihat profil</button></div>))}
       </div>)}
     <div className="card">
-      <div className="page-head" style={{ margin: 0 }}><h3 style={{ margin: 0 }}><Ikon n="users" />Data Karyawan <span className="m">({list?.length ?? 0} akun)</span></h3>
+      <div className="page-head" style={{ margin: 0 }}><h3 style={{ margin: 0 }}><Ikon n="users" />Data Karyawan <span className="m">({nAktif} aktif{nNonaktif ? ` · ${nNonaktif} nonaktif` : ''})</span></h3>
         <input placeholder="Cari nama / NIK / divisi" style={{ width: 240 }} value={cari} onChange={(e) => setCari(e.target.value)} /></div>
       <div className="row" style={{ marginTop: 12, flexWrap: 'wrap' }}>
         <button className="btn sm" onClick={() => form(null)}><Ikon n="plus" />Tambah Karyawan</button>
@@ -94,6 +127,10 @@ export default function Karyawan() {
         <button className="btn sm ghost" onClick={() => bukaSheet(<ImportDatabaseKaryawan selesai={muat} />, { besar: true })}><Ikon n="file-spreadsheet" />Import Database HRD</button>
         <button className="btn sm ghost" onClick={ekspor}><Ikon n="download" />Export Excel</button>
       </div>
+      <div className="seg" style={{ marginTop: 12 }}>{([['aktif', `Aktif (${nAktif})`], ['nonaktif', `Nonaktif (${nNonaktif})`], ['semua', 'Semua']] as [typeof lihat, string][]).map(([k, t]) =>
+        <button key={k} className={lihat === k ? 'on' : ''} onClick={() => setLihat(k)}>{t}</button>)}</div>
+      {lihat === 'nonaktif' && <div className="note" style={{ marginTop: 10 }}>Karyawan nonaktif (keluar / resign) tidak bisa login dan tidak dihitung sebagai karyawan aktif. Seluruh datanya (absensi, cuti, lembur, gaji) tetap tersimpan dan tetap muncul di rekap tanggal sebelum ia keluar.</div>}
+      {list && !tampil.length && <div className="empty"><Ikon n="inbox" />{q ? 'Tidak ada yang cocok dengan pencarian.' : lihat === 'nonaktif' ? 'Belum ada karyawan nonaktif.' : 'Belum ada karyawan.'}</div>}
       {!list ? <div className="skel" style={{ height: 160, marginTop: 12 }} /> : (
         <div className="tblwrap"><table><thead><tr><th>NIK</th><th>Nama</th><th>WhatsApp</th><th>Status</th><th>Lokasi Kerja</th><th>Pola Jam</th><th>Divisi</th><th>Jabatan</th>
           <th>Masuk Kerja</th><th>Hak Cuti</th><th>Sisa/Jatah</th><th>Mode Absen</th><th>Peran</th><th></th></tr></thead>
@@ -123,8 +160,11 @@ export default function Karyawan() {
                 <td>{u.cutiAktif ? `${u.sisa} / ${u.jatahEfektif}` : '—'}</td>
                 <td>{u.lokasiMode === 'lapangan' ? <span className="badge b-purple">Lapangan {String(u.minJarakKm).replace('.', ',')} km</span>
                   : u.lokasiMode === 'bebas' ? <span className="badge b-gray">Bebas</span> : <span className="badge b-blue">Kantor</span>}</td>
-                <td>{!u.aktif ? <span className="badge b-red">Nonaktif</span> : <span className="badge b-blue">{labelRole(u.role)}</span>}</td>
-                <td><div className="row" style={{ gap: 6 }}><TombolMasukSebagai u={u} ringkas /><button className="btn sm auto ghost" onClick={() => form(u)}>Edit</button></div></td>
+                <td>{!u.aktif ? <><span className="badge b-red">Nonaktif</span>{u.tglKeluar && <div className="tiny muted">keluar {tglPendek(u.tglKeluar)}{u.alasanKeluar && ` · ${u.alasanKeluar}`}</div>}</>
+                  : <span className="badge b-blue">{labelRole(u.role)}</span>}</td>
+                <td><div className="row" style={{ gap: 6 }}><TombolMasukSebagai u={u} ringkas /><button className="btn sm auto ghost" onClick={() => form(u)}>Edit</button>
+                  {u.aktif ? <button className="btn sm auto ghost" title="Nonaktifkan (keluar / resign)" onClick={() => bukaSheet(<NonaktifkanKaryawan u={u} selesai={muat} />)}><Ikon n="user-x" />Nonaktifkan</button>
+                    : <button className="btn sm auto ghost" onClick={() => bukaSheet(<AktifkanKaryawan u={u} selesai={muat} />)}><Ikon n="user-check" />Aktifkan</button>}</div></td>
               </tr>);
           })}</tbody></table></div>)}
       <div className="tiny muted" style={{ marginTop: 8 }}>Hak cuti <b>Otomatis</b> aktif sendiri setelah 12 bulan kerja. <b>Mode Lapangan</b>: absen terbuka hanya setelah menjauh sekian km dari titik awal.

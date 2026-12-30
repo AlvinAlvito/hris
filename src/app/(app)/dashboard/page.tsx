@@ -7,6 +7,7 @@ import { Avatar } from '@/components/Avatar';
 import { adaWebGL, Grafik, palet } from '@/components/Grafik';
 import { Ikon } from '@/components/Ikon';
 import { api } from '@/lib/klien/api';
+import { unduhGambarTabel } from '@/lib/klien/gambarTabel';
 import { keExcel } from '@/lib/klien/excel';
 import { geserTgl, jamKerjaTeks, labelRole, NAMA_BULAN, periodeTeks, rupiah, tglIndo, tglPendek, todayStr } from '@/lib/klien/format';
 
@@ -129,10 +130,26 @@ function RincianKartu({ judul, tanggal: tglAwal, daftar: daftarAwal, semua, kart
   const ekspor = () => keExcel(daftar.map((x) => ({ NIK: x.nik, Nama: x.nama, Divisi: x.divisi, Jabatan: x.jabatan, Lokasi: x.lokasi, Tanggal: tanggal, Status: x.statusLabel,
     Masuk: x.masuk, Pulang: x.pulang, 'Telat (menit)': x.telat || '', Keterangan: x.keterangan || x.dari, ...(semua ? { 'Status Kerja': x.statusKerja, 'Tanggal Masuk': x.tglMasuk } : {}) })),
   judul.slice(0, 30), `${judul.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${pilihTanggal ? tanggal : todayStr()}`).catch(galat);
+  // gambar JPG ringkas (No, Nama, Divisi, Status, Keterangan) untuk diteruskan ke grup WhatsApp
+  const [gbr, setGbr] = useState(false);
+  const unduhGambar = () => {
+    const BADGE: Record<string, [string, string]> = { hadir: ['#15803d', '#dcfce7'], setengah: ['#15803d', '#dcfce7'], telat: ['#b45309', '#fef3c7'], cuti: ['#1d4ed8', '#dbeafe'], ket: ['#1d4ed8', '#dbeafe'], belum: ['#b91c1c', '#fee2e2'] };
+    const jd = judul.replace(/ hari ini$/i, '').replace(/(^|[\s/])([a-z])/g, (_, a, c) => a + c.toUpperCase());
+    setGbr(true);
+    unduhGambarTabel({
+      judul: `Rekap ${jd}`, subjudul: `${tglIndo(tanggal)} · ${daftar.length} orang`,
+      kolom: [{ judul: 'No', lebar: 56, rata: 'tengah' }, { judul: 'Nama Karyawan', lebar: 300 }, { judul: 'Divisi', lebar: 190 }, { judul: 'Status', lebar: 150, rata: 'tengah' }, { judul: 'Keterangan', lebar: 300 }],
+      baris: daftar.map((x, n) => { const [w, l] = BADGE[x.status] ?? ['#475569', '#f1f5f9'];
+        return [String(n + 1), x.nama, x.divisi || '—', { teks: x.statusLabel + (x.status === 'telat' ? ` ${x.telat || '<1'}m` : ''), warna: w, latar: l }, x.keterangan || x.dari || '—']; }),
+      namaFile: `rekap-${jd.toLowerCase()}-${tanggal}`,
+    }).catch(galat).finally(() => setGbr(false));
+  };
   return (<>
     <div className="page-head" style={{ margin: 0 }}><div><h3 style={{ margin: 0 }}>{tanggal !== tglAwal ? judul.replace(/ hari ini$/, "") : judul} <span className="m">{daftar.length} orang</span></h3>
       <div className="tiny muted">{tglIndo(tanggal)}</div></div>
-      {daftar.length > 0 && <button className="btn ghost sm auto" onClick={ekspor}><Ikon n="download" />Excel</button>}</div>
+      {daftar.length > 0 && <div className="row" style={{ gap: 6, flex: '0 0 auto' }}>
+        <button className="btn ghost sm auto" disabled={gbr} onClick={unduhGambar} title="Unduh tabel sebagai gambar JPG"><Ikon n="image" />{gbr ? 'Membuat…' : 'Gambar'}</button>
+        <button className="btn ghost sm auto" onClick={ekspor}><Ikon n="download" />Excel</button></div>}</div>
     {pilihTanggal && <div style={{ display: 'flex', marginTop: 10, alignItems: 'stretch', gap: 6 }}>
       <button className="btn ghost sm" style={TOMBOL_TGL} aria-label="Hari sebelumnya" onClick={() => ubahTanggal(geserTgl(tanggal, -1))}><Ikon n="chevron-left" /></button>
       <input type="date" value={tanggal} max={bolehMendatang ? undefined : tglAwal} onChange={(e) => ubahTanggal(e.target.value)} style={{ flex: 1, minWidth: 0, margin: 0 }} aria-label="Pilih tanggal" />

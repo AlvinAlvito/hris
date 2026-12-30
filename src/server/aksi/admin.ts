@@ -187,6 +187,9 @@ export const aksiAdmin: KumpulanAksi = {
         gagal('Minimal harus ada satu akun Super Admin');
       if (lm === 'lapangan' && (lama.base_lat === null || Number(lama.base_lat) !== baseLat)) { data.base_set_by = u.nama; data.base_set_at = sekarangSql(); }
       if (pin !== '') data.pin_hash = await bcrypt.hash(pin, 10);
+      // dinonaktifkan lewat formulir tanpa tanggal keluar: anggap keluar hari ini; diaktifkan kembali: hapus alasan keluar
+      if (lama.aktif === 1 && data.aktif === 0 && !data.tgl_keluar && !lama.tgl_keluar) data.tgl_keluar = tglWIB();
+      if (lama.aktif !== 1 && data.aktif === 1) data.alasan_keluar = '';
       const k = Object.keys(data);
       // bawahan langsung ikut dipindah ke atasan baru (dipilih saat divisi / jabatan orang ini berubah)
       const keAtasan = i(m, 'pindahBawahanKe');
@@ -222,6 +225,35 @@ export const aksiAdmin: KumpulanAksi = {
       await logAksi(u.id, 'tambah_karyawan', nik);
     }
     return { pesan: 'Data karyawan tersimpan', id: idBaru };
+  },
+  /* Nonaktifkan karyawan yang keluar / resign: akun tidak bisa login dan tidak dihitung karyawan aktif,
+     tetapi seluruh datanya (absensi, cuti, gaji, dll) tetap tersimpan dan tetap muncul di rekap tanggal sebelum keluar. */
+  async adm_user_nonaktif(m) {
+    const u = await need(['admin']);
+    const id = i(m, 'id'), tgl = s(m, 'tglKeluar', tglWIB()), alasan = s(m, 'alasan').slice(0, 255);
+    if (id === u.id) gagal('Tidak dapat menonaktifkan akun sendiri');
+    if (!POLA_TGL.test(tgl)) gagal('Tanggal keluar tidak sah');
+    if (!alasan) gagal('Pilih alasan keluar');
+    const t = await q1('SELECT * FROM users WHERE id=?', [id]);
+    if (!t) gagal('Karyawan tidak ditemukan');
+    if (t.aktif !== 1) gagal(`${t.nama} sudah nonaktif`);
+    if (t.tgl_masuk && tgl < t.tgl_masuk) gagal('Tanggal keluar tidak boleh sebelum tanggal masuk kerja');
+    if (t.role === 'direktur' && Number(await nilai("SELECT COUNT(*) FROM users WHERE role='direktur' AND aktif=1")) < 2) gagal('Minimal harus ada satu akun Super Admin aktif');
+    const bawahan = await q('SELECT nama FROM users WHERE atasan_id=? AND aktif=1 ORDER BY nama', [id]);
+    if (bawahan.length) gagal(`${t.nama} masih menjadi atasan langsung ${bawahan.length} karyawan (${bawahan.slice(0, 3).map((x) => x.nama).join(', ')}${bawahan.length > 3 ? ', dll' : ''}). Pindahkan dulu atasan mereka lewat Edit karyawan, agar pengajuan mereka tetap sampai ke atasan.`);
+    await exec('UPDATE users SET aktif=0, tgl_keluar=?, alasan_keluar=? WHERE id=?', [tgl, alasan, id]);
+    await logAksi(u.id, 'nonaktif_karyawan', `${t.nik} ${t.nama}: keluar ${tgl} (${alasan})`);
+    return { pesan: `${t.nama} dinonaktifkan. Datanya tetap tersimpan.` };
+  },
+  async adm_user_aktifkan(m) {
+    const u = await need(['admin']);
+    const id = i(m, 'id');
+    const t = await q1('SELECT * FROM users WHERE id=?', [id]);
+    if (!t) gagal('Karyawan tidak ditemukan');
+    if (t.aktif === 1) gagal(`${t.nama} sudah aktif`);
+    await exec("UPDATE users SET aktif=1, tgl_keluar=NULL, alasan_keluar='' WHERE id=?", [id]);
+    await logAksi(u.id, 'aktifkan_karyawan', `${t.nik} ${t.nama}`);
+    return { pesan: `${t.nama} diaktifkan kembali` };
   },
   async adm_user_del(m) {
     const u = await need(['admin']);

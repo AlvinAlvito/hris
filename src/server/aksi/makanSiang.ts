@@ -65,8 +65,9 @@ export const aksiMakanSiang: KumpulanAksi = {
     const t = tanggal(m);
     const baris = await hitungHari(t);
     const dapat = new Set(baris.filter((b) => b.dapat).map((b) => b.userId));
-    const karyawan = (await q("SELECT id, nama, dept FROM users WHERE aktif=1 AND role<>'direktur' ORDER BY nama")).filter((u) => !dapat.has(u.id as number))
-      .map((u) => ({ id: u.id, nama: u.nama, dept: u.dept ?? '' }));
+    // karyawan nonaktif (sudah keluar) tetap bisa ditambahkan ke daftar makan siang
+    const karyawan = (await q("SELECT id, nama, dept, aktif FROM users WHERE role<>'direktur' ORDER BY aktif DESC, nama")).filter((u) => !dapat.has(u.id as number))
+      .map((u) => ({ id: u.id, nama: u.nama, dept: u.dept ?? '', nonaktif: u.aktif !== 1 }));
     return { tanggal: t, batas: BATAS_MASUK.slice(0, 5), baris, karyawan,
       stat: { dapat: dapat.size, otomatis: baris.filter((b) => b.dapat && b.otomatis && !b.koreksi).length,
         tambah: baris.filter((b) => b.koreksi?.aksi === 'tambah').length, hapus: baris.filter((b) => b.koreksi?.aksi === 'hapus').length,
