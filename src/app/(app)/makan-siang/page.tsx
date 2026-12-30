@@ -66,6 +66,7 @@ export default function MakanSiang() {
           <div className="ms-rule tidak"><Ikon n="clock-alert" /><div><b>Tidak dapat: masuk lewat {d.batas}</b><span>Absen masuk setelah pukul {d.batas}, mis. 10:01.</span></div></div>
           <div className="ms-rule tidak"><Ikon n="timer" /><div><b>Tidak dapat: pulang lebih awal</b><span>Punya pengajuan pulang lebih awal di hari itu (menunggu atau disetujui). Pengajuan yang ditolak / dibatalkan tidak berpengaruh.</span></div></div>
           <div className="ms-rule tidak"><Ikon n="house" /><div><b>Tidak dapat: tidak di kantor</b><span>Bekerja dari rumah (WFH) atau dinas luar kota, serta yang tidak absen masuk.</span></div></div>
+          <div className="ms-rule tidak"><Ikon n="user-x" /><div><b>Tidak dapat: dikecualikan tetap</b><span>Karyawan yang dikeluarkan tetap dari makan siang, mis. karyawan aktif luar kota (lihat daftar di bawah).</span></div></div>
           <div className="ms-rule manual"><Ikon n="pencil" /><div><b>Koreksi manual</b><span>Super Admin bisa menambah atau menghapus orang. Koreksi menimpa aturan di atas, tercatat atas nama yang mengubah, dan bisa dikembalikan ke aturan otomatis kapan saja.</span></div></div>
         </div>
       </div>
@@ -94,19 +95,28 @@ export default function MakanSiang() {
                 </td>
               </tr>))}</tbody></table></div>)}
       </div>
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}><Ikon n="user-x" />Dikecualikan tetap <span className="m">({d.kecuali.length})</span></h3>
+        <div className="tiny muted" style={{ marginBottom: 8 }}>Tidak pernah mendapat makan siang otomatis, mis. karyawan aktif luar kota. Untuk mengecualikan seseorang, klik <b>Hapus</b> di barisnya lalu centang &quot;Keluarkan tetap&quot;. Masih bisa ditambahkan manual per hari.</div>
+        {!d.kecuali.length ? <div className="empty">Belum ada.</div> : d.kecuali.map((k) => (
+          <div key={k.id} className="item"><div className="top"><div><b>{k.nama}</b><div className="tiny muted">{k.dept || '—'}{k.mulai && ` · sejak ${tglIndo(k.mulai)}`}</div></div>
+            <button className="btn ghost sm auto" onClick={() => api<{ pesan: string }>('makan_kecuali', { userId: k.id, keluar: 0, tanggal: tgl }).then((r) => { toast(r.pesan); muat(); }).catch(galat)}><Ikon n="undo-2" />Kembalikan</button></div></div>))}
+      </div>
     </>)}
   </>);
 }
 
 function FormKoreksi({ tanggal, aksi, orang, selesai }: { tanggal: string; aksi: 'tambah' | 'hapus'; orang: { userId: number; nama: string }; selesai: (pesan: string) => void }) {
   const { galat, tutupSheet } = useAplikasi();
-  const [alasan, setAlasan] = useState(''), [kirim, setKirim] = useState(false);
-  const simpan = () => { setKirim(true); api<{ pesan: string }>('makan_koreksi', { tanggal, userId: orang.userId, aksi, alasan }).then((r) => { tutupSheet(); selesai(r.pesan); }).catch((e) => { setKirim(false); galat(e); }); };
+  const [alasan, setAlasan] = useState(''), [kirim, setKirim] = useState(false), [tetap, setTetap] = useState(false);
+  const simpan = () => { setKirim(true); api<{ pesan: string }>(tetap ? 'makan_kecuali' : 'makan_koreksi', tetap ? { tanggal, userId: orang.userId, keluar: 1, alasan } : { tanggal, userId: orang.userId, aksi, alasan }).then((r) => { tutupSheet(); selesai(r.pesan); }).catch((e) => { setKirim(false); galat(e); }); };
   return (<div>
     <h3 style={{ marginTop: 0 }}>{aksi === 'tambah' ? 'Tambahkan ke daftar makan siang' : 'Hapus dari daftar makan siang'}</h3>
     <div className="muted">{orang.nama} · {tglIndo(tanggal)}</div>
     <label>Alasan (opsional)</label>
     <input autoFocus placeholder={aksi === 'tambah' ? 'mis. rapat siang di kantor' : 'mis. puasa / makan di luar'} value={alasan} maxLength={255} onChange={(e) => setAlasan(e.target.value)} />
+    {aksi === 'hapus' && <label className="ms-cek"><input type="checkbox" checked={tetap} onChange={(e) => setTetap(e.target.checked)} />
+      <span><b>Keluarkan tetap</b> mulai {tglIndo(tanggal)} dan seterusnya (mis. karyawan aktif luar kota). Rekap tanggal sebelumnya tidak berubah.</span></label>}
     <button className={'btn' + (aksi === 'hapus' ? ' red' : '')} disabled={kirim} onClick={simpan}><Ikon n={aksi === 'tambah' ? 'plus' : 'trash-2'} />{kirim ? 'Menyimpan…' : aksi === 'tambah' ? 'Tambahkan' : 'Hapus'}</button>
   </div>);
 }

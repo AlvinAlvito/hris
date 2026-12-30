@@ -6,11 +6,20 @@ import { exec, q, q1 } from '@/lib/db';
 import { gagal, i, s } from '@/lib/http';
 import { logAksi, need } from '@/lib/aturan';
 import { tglWIB } from '@/lib/waktu';
+import { setg, setSetting } from '@/lib/pengaturan';
 import type { KumpulanAksi } from '../daftar';
 
 const BATAS_MASUK = '10:00:00';
 const POLA_TGL = /^\d{4}-\d{2}-\d{2}$/;
 const jm = (v: unknown) => (v ? String(v).slice(0, 5) : '');
+/* karyawan yang dikeluarkan tetap dari makan siang (mis. karyawan aktif luar kota) sejak tanggal tertentu:
+   setting 'makan_siang_kecuali' = [{ id, mulai }]; rekap tanggal sebelum 'mulai' tidak berubah. Tetap bisa ditambah manual per hari. */
+async function daftarKecuali(): Promise<Map<number, string>> {
+  try {
+    const v = JSON.parse(await setg('makan_siang_kecuali', '[]'));
+    return new Map((Array.isArray(v) ? v : []).filter((x) => Number(x?.id) > 0 && POLA_TGL.test(String(x?.mulai))).map((x) => [Number(x.id), String(x.mulai)]));
+  } catch { return new Map(); }
+}
 
 async function superAdmin() {
   const u = await need();
@@ -33,13 +42,15 @@ async function hitungHari(t: string): Promise<Baris[]> {
   for (const r of await q(`SELECT user_id, jam_mulai FROM pengajuan WHERE tanggal=? AND jenis='pulang_awal' AND status NOT LIKE 'Ditolak%' AND status<>'Dibatalkan'`, [t]))
     awal.set(r.user_id as number, jm(r.jam_mulai));
   const kor = new Map((await q('SELECT * FROM makan_siang_koreksi WHERE tanggal=?', [t])).map((k) => [k.user_id as number, k]));
+  const kecuali = new Set([...(await daftarKecuali())].filter(([, mulai]) => mulai <= t).map(([id]) => id));
   const hasil = new Map<number, Baris>();
   for (const a of abs) {
     const id = a.user_id as number;
     if (hasil.has(id)) { const b = hasil.get(id)!; if (a.out_time) b.pulang = jm(a.out_time); continue; }   // ambil absen masuk paling awal
     const kd = String(a.kerja_dari ?? ''), masuk = String(a.in_time);
     let alasan = '';
-    if (kd === 'wfh') alasan = 'Bekerja dari rumah (WFH)';
+    if (kecuali.has(id)) alasan = 'Dikecualikan tetap dari makan siang';
+    else if (kd === 'wfh') alasan = 'Bekerja dari rumah (WFH)';
     else if (kd === 'dlk') alasan = 'Dinas luar kota';
     else if (masuk > BATAS_MASUK) alasan = `Masuk ${jm(masuk)}, lewat pukul 10:00`;
     else if (awal.has(id) || a.izin_sesi === 'awal') alasan = 'Mengajukan pulang lebih awal' + (awal.get(id) ? ` (${awal.get(id)})` : '');
@@ -68,7 +79,10 @@ export const aksiMakanSiang: KumpulanAksi = {
     // karyawan nonaktif (sudah keluar) tetap bisa ditambahkan; akun Super Admin hanya yang berdivisi Direksi (bukan akun HR / sistem)
     const karyawan = (await q("SELECT id, nama, dept, aktif FROM users WHERE (role<>'direktur' OR dept='Direksi') ORDER BY aktif DESC, nama")).filter((u) => !dapat.has(u.id as number))
       .map((u) => ({ id: u.id, nama: u.nama, dept: u.dept ?? '', nonaktif: u.aktif !== 1 }));
-    return { tanggal: t, batas: BATAS_MASUK.slice(0, 5), baris, karyawan,
+    const mk = await daftarKecuali(), idK = [...mk.keys()];
+    const kecuali = idK.length ? (await q(`SELECT id, nama, dept FROM users WHERE id IN (${idK.map(() => '?').join(',')}) ORDER BY nama`, idK))
+      .map((u) => ({ id: u.id, nama: u.nama, dept: u.dept ?? '', mulai: mk.get(u.id as number) ?? '' })) : [];
+    return { tanggal: t, batas: BATAS_MASUK.slice(0, 5), baris, karyawan, kecuali,
       stat: { dapat: dapat.size, otomatis: baris.filter((b) => b.dapat && b.otomatis && !b.koreksi).length,
         tambah: baris.filter((b) => b.koreksi?.aksi === 'tambah').length, hapus: baris.filter((b) => b.koreksi?.aksi === 'hapus').length,
         tidak: baris.filter((b) => !b.dapat).length } };
@@ -90,6 +104,20 @@ export const aksiMakanSiang: KumpulanAksi = {
     return { pesan: aksi === 'tambah' ? `${k.nama} ditambahkan ke daftar makan siang` : `${k.nama} dihapus dari daftar makan siang` };
   },
 
+  /* keluarkan / kembalikan seseorang dari makan siang secara tetap (berlaku semua tanggal sejak sekarang dan seterusnya) */
+  async makan_kecuali(m) {
+    const u = await superAdmin();
+    const uid = i(m, 'userId'), keluar = i(m, 'keluar', 1) === 1, alasan = s(m, 'alasan').slice(0, 255);
+    const k = await q1('SELECT id, nama FROM users WHERE id=?', [uid]);
+    if (!k) gagal('Karyawan tidak ditemukan', 404);
+    const ada = await daftarKecuali(), mulai = tanggal(m);
+    if (keluar) ada.set(uid, mulai); else ada.delete(uid);
+    await setSetting('makan_siang_kecuali', JSON.stringify([...ada].map(([id, mul]) => ({ id, mulai: mul }))));
+    // koreksi "hapus" per tanggal untuk orang ini tidak diperlukan lagi
+    if (keluar) await exec("DELETE FROM makan_siang_koreksi WHERE user_id=? AND aksi='hapus' AND tanggal>=?", [uid, mulai]);
+    await logAksi(u.id, keluar ? 'makan_siang_kecualikan' : 'makan_siang_kembalikan', `${k.nama}${alasan ? ' · ' + alasan : ''}`);
+    return { pesan: keluar ? `${k.nama} dikeluarkan tetap dari daftar makan siang` : `${k.nama} kembali mengikuti aturan makan siang` };
+  },
   /* kembalikan ke hasil aturan otomatis */
   async makan_reset(m) {
     const u = await superAdmin();

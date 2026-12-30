@@ -1280,3 +1280,7 @@ html.ka-kunci,html.ka-kunci body{overflow:hidden}
 .jk-jadwal-item{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .jk-jadwal-item>svg{flex:none;color:var(--primary)}
 .jk-jadwal-item>div{flex:1;min-width:220px}
+
+.ms-cek{display:flex;gap:10px;align-items:flex-start;margin:12px 0 4px;font-weight:400;cursor:pointer}
+.ms-cek input{width:auto;margin-top:3px;flex:0 0 auto}
+.ms-cek span{font-size:13px;line-height:1.45}
