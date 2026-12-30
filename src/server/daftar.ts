@@ -36,9 +36,10 @@ import { aksiImporKaryawan } from './aksi/imporKaryawan';
 import { aksiKlaim } from './aksi/klaim';
 import { aksiKantor } from './aksi/kantor';
 import { aksiMakanSiang } from './aksi/makanSiang';
+import { aksiSlipBerkas } from './aksi/slipBerkas';
 
 export const AKSI: KumpulanAksi = {
   ...aksiAuth, ...aksiAbsen, ...aksiPengajuan, ...aksiInfo, ...aksiInbox, ...aksiBranding,
   ...aksiPersetujuan, ...aksiAdmin, ...aksiKaryawan, ...aksiDashboard, ...aksiLaporan, ...aksiPayroll, ...aksiOrganisasi, ...aksiRekap, ...aksiNotifikasi, ...aksiPengajuanAdmin, ...aksiAsisten,
-  ...aksiRekrutmen, ...aksiTesRekrutmen, ...aksiKpi, ...aksiLogKerja, ...aksiBackup, ...aksiAset, ...aksiAsetKaryawan, ...aksiDana, ...aksiKebijakan, ...aksiBpjs, ...aksiImporKaryawan, ...aksiKlaim, ...aksiKantor, ...aksiMakanSiang,
+  ...aksiRekrutmen, ...aksiTesRekrutmen, ...aksiKpi, ...aksiLogKerja, ...aksiBackup, ...aksiAset, ...aksiAsetKaryawan, ...aksiDana, ...aksiKebijakan, ...aksiBpjs, ...aksiImporKaryawan, ...aksiKlaim, ...aksiKantor, ...aksiMakanSiang, ...aksiSlipBerkas,
 };

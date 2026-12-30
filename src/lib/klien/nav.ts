@@ -40,6 +40,7 @@ export const NAV: ItemNav[] = [
   { k: 'laplembur', href: '/laporan/lembur', t: 'Laporan Lembur', ic: 'clock', g: 'Laporan', s: penyetuju, siap: true },
   { k: 'lapdinas', href: '/laporan/dinas', t: 'Laporan Dinas Luar Kota', ic: 'map-pin', g: 'Laporan', s: penyetuju, siap: true },
   { k: 'pay', href: '/payroll', t: 'Payroll', ic: 'calculator', g: 'Keuangan', s: adm, siap: true },
+  { k: 'slipup', href: '/unggah-slip', t: 'Unggah Slip Gaji', ic: 'upload', g: 'Keuangan', s: adm, siap: true },
   { k: 'bpjs', href: '/bpjs', t: 'BPJS', ic: 'shield-check', g: 'Keuangan', s: adm, siap: true },
   { k: 'orgk', href: '/organisasi', t: 'Struktur Organisasi', ic: 'network', g: 'Informasi', s: (m) => !adm(m), siap: true },
   { k: 'kantor', href: '/kantor-ai', t: 'Kantor AI', ic: 'building-2', g: 'Informasi', s: () => true, siap: true },
