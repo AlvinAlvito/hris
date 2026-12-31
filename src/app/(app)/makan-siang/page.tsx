@@ -123,18 +123,29 @@ function FormKoreksi({ tanggal, aksi, orang, selesai }: { tanggal: string; aksi:
 
 function PilihKaryawan({ tanggal, karyawan, selesai }: { tanggal: string; karyawan: { id: number; nama: string; dept: string; nonaktif?: boolean }[]; selesai: (pesan: string) => void }) {
   const { galat, tutupSheet } = useAplikasi();
-  const [cari, setCari] = useState(''), [pilih, setPilih] = useState<number | null>(null), [alasan, setAlasan] = useState(''), [kirim, setKirim] = useState(false);
+  const [cari, setCari] = useState(''), [pilih, setPilih] = useState<number[]>([]), [alasan, setAlasan] = useState(''), [kirim, setKirim] = useState(false);
+  const balik = (id: number) => setPilih((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
   const daftar = karyawan.filter((k) => !cari || (k.nama + ' ' + k.dept).toLowerCase().includes(cari.toLowerCase())).slice(0, 60);
-  const simpan = () => { if (!pilih) return; setKirim(true);
-    api<{ pesan: string }>('makan_koreksi', { tanggal, userId: pilih, aksi: 'tambah', alasan }).then((r) => { tutupSheet(); selesai(r.pesan); }).catch((e) => { setKirim(false); galat(e); }); };
+  // tambahkan semua yang dicentang sekaligus (satu per satu ke server agar tiap koreksi tercatat)
+  const simpan = async () => {
+    if (!pilih.length) return;
+    setKirim(true);
+    let ok = 0;
+    try { for (const id of pilih) { await api('makan_koreksi', { tanggal, userId: id, aksi: 'tambah', alasan }); ok++; } }
+    catch (e) { galat(e); }
+    setKirim(false);
+    if (ok) { tutupSheet(); selesai(ok === 1 ? `${karyawan.find((k) => k.id === pilih[0])?.nama ?? '1 orang'} ditambahkan ke daftar makan siang` : `${ok} orang ditambahkan ke daftar makan siang`); }
+  };
   return (<div>
     <h3 style={{ marginTop: 0 }}>Tambah orang · {tglIndo(tanggal)}</h3>
+    <div className="tiny muted" style={{ marginBottom: 6 }}>Klik beberapa nama sekaligus, lalu tekan Tambahkan.</div>
     <input autoFocus placeholder="Cari nama atau divisi…" value={cari} onChange={(e) => setCari(e.target.value)} />
     <div className="ms-pilih">{!daftar.length ? <div className="empty">Tidak ditemukan.</div> : daftar.map((k) => (
-      <button key={k.id} type="button" className={pilih === k.id ? 'on' : ''} onClick={() => setPilih(k.id)}><b>{k.nama}{k.nonaktif && <> <span className="badge b-gray">Nonaktif</span></>}</b><span className="tiny muted">{k.dept || '—'}</span>
-        {pilih === k.id && <Ikon n="check" />}</button>))}</div>
+      <button key={k.id} type="button" className={pilih.includes(k.id) ? 'on' : ''} onClick={() => balik(k.id)}><b>{k.nama}{k.nonaktif && <> <span className="badge b-gray">Nonaktif</span></>}</b><span className="tiny muted">{k.dept || '—'}</span>
+        {pilih.includes(k.id) && <Ikon n="check" />}</button>))}</div>
+    {pilih.length > 0 && <div className="tiny" style={{ marginTop: 6 }}><b>{pilih.length} orang dipilih</b> · <button type="button" className="btn ghost sm auto" style={{ padding: '2px 8px' }} onClick={() => setPilih([])}>Batal pilih</button></div>}
     <label>Alasan (opsional)</label>
     <input placeholder="mis. lupa absen, tamu rapat" value={alasan} maxLength={255} onChange={(e) => setAlasan(e.target.value)} />
-    <button className="btn" disabled={!pilih || kirim} onClick={simpan}><Ikon n="plus" />{kirim ? 'Menyimpan…' : 'Tambahkan'}</button>
+    <button className="btn" disabled={!pilih.length || kirim} onClick={simpan}><Ikon n="plus" />{kirim ? 'Menyimpan…' : pilih.length > 1 ? `Tambahkan ${pilih.length} orang` : 'Tambahkan'}</button>
   </div>);
 }
