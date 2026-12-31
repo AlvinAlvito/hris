@@ -1,14 +1,14 @@
 'use client';
 /* Rekap Makan Siang (khusus Super Admin): daftar karyawan yang mendapat makan siang per hari.
    Otomatis = absen masuk di kantor paling lambat pukul 10:00 dan tidak mengajukan pulang lebih awal; bisa ditambah / dihapus manual. */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { useAplikasi } from '@/components/Aplikasi';
 import { Ikon } from '@/components/Ikon';
 import { api } from '@/lib/klien/api';
 import { keExcel } from '@/lib/klien/excel';
 import { geserTgl, tglIndo, todayStr } from '@/lib/klien/format';
 import { unduhGambarTabel } from '@/lib/klien/gambarTabel';
-import { opsiGambarMakan, type BarisMakan, type DataMakan } from '@/lib/klien/makanSiang';
+import { opsiGambarMakan, type BarisMakan, type DataMakan, type KaryawanPilih } from '@/lib/klien/makanSiang';
 import { useRouter } from 'next/navigation';
 
 type Baris = BarisMakan;
@@ -121,7 +121,7 @@ function FormKoreksi({ tanggal, aksi, orang, selesai }: { tanggal: string; aksi:
   </div>);
 }
 
-function PilihKaryawan({ tanggal, karyawan, selesai }: { tanggal: string; karyawan: { id: number; nama: string; dept: string; nonaktif?: boolean }[]; selesai: (pesan: string) => void }) {
+function PilihKaryawan({ tanggal, karyawan, selesai }: { tanggal: string; karyawan: KaryawanPilih[]; selesai: (pesan: string) => void }) {
   const { galat, tutupSheet } = useAplikasi();
   const [cari, setCari] = useState(''), [pilih, setPilih] = useState<number[]>([]), [alasan, setAlasan] = useState(''), [kirim, setKirim] = useState(false);
   const balik = (id: number) => setPilih((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
@@ -141,7 +141,7 @@ function PilihKaryawan({ tanggal, karyawan, selesai }: { tanggal: string; karyaw
     <div className="tiny muted" style={{ marginBottom: 6 }}>Klik beberapa nama sekaligus, lalu tekan Tambahkan.</div>
     <input autoFocus placeholder="Cari nama atau divisi…" value={cari} onChange={(e) => setCari(e.target.value)} />
     <div className="ms-pilih">{!daftar.length ? <div className="empty">Tidak ditemukan.</div> : daftar.map((k) => (
-      <button key={k.id} type="button" className={pilih.includes(k.id) ? 'on' : ''} onClick={() => balik(k.id)}><b>{k.nama}{k.nonaktif && <> <span className="badge b-gray">Nonaktif</span></>}</b><span className="tiny muted">{k.dept || '—'}</span>
+      <button key={k.id} type="button" className={pilih.includes(k.id) ? 'on' : ''} onClick={() => balik(k.id)}><b>{k.nama}{k.nonaktif && <> <span className="badge b-gray">Nonaktif</span></>}{k.status?.map((x) => <Fragment key={x.t}> <span className={'badge ' + x.w}>{x.t}</span></Fragment>)}</b><span className="tiny muted">{k.dept || '—'}</span>
         {pilih.includes(k.id) && <Ikon n="check" />}</button>))}</div>
     {pilih.length > 0 && <div className="tiny" style={{ marginTop: 6 }}><b>{pilih.length} orang dipilih</b> · <button type="button" className="btn ghost sm auto" style={{ padding: '2px 8px' }} onClick={() => setPilih([])}>Batal pilih</button></div>}
     <label>Alasan (opsional)</label>

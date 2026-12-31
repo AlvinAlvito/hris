@@ -6,6 +6,8 @@ import { exec, q, q1 } from '@/lib/db';
 import { gagal, i, s } from '@/lib/http';
 import { logAksi, need } from '@/lib/aturan';
 import { tglWIB } from '@/lib/waktu';
+import { statusHarian } from '@/lib/statusHarian';
+import { cutiKetPada, izinHadirPada } from './dashboard';
 import { setg, setSetting } from '@/lib/pengaturan';
 import type { KumpulanAksi } from '../daftar';
 
@@ -19,6 +21,37 @@ async function daftarKecuali(): Promise<Map<number, string>> {
     const v = JSON.parse(await setg('makan_siang_kecuali', '[]'));
     return new Map((Array.isArray(v) ? v : []).filter((x) => Number(x?.id) > 0 && POLA_TGL.test(String(x?.mulai))).map((x) => [Number(x.id), String(x.mulai)]));
   } catch { return new Map(); }
+}
+
+/* status karyawan pada tanggal itu untuk daftar "Tambah orang": label singkat + warna badge (cuti, izin, izin terlambat, WFH, dll.) */
+type Label = { t: string; w: string };
+async function statusPilih(t: string, users: Record<string, unknown>[]): Promise<Map<number, Label[]>> {
+  const hariIni = tglWIB(), hasil = new Map<number, Label[]>();
+  const aktif = users.filter((u) => u.aktif === 1 || (u.tgl_keluar && String(u.tgl_keluar) >= t));
+  const peta = t <= hariIni ? await statusHarian(aktif as never, t, t) : null;
+  const { ket, cuti } = await cutiKetPada(t);
+  const izin = await izinHadirPada(t);
+  const abs = new Map((await q('SELECT user_id, in_time, kerja_dari, terlambat, telat_diizinkan FROM absensi WHERE tanggal=? AND in_time IS NOT NULL ORDER BY in_time DESC', [t]))
+    .map((r) => [r.user_id as number, r]));
+  for (const u of aktif) {
+    const id = u.id as number, l: Label[] = [], st = peta?.[id]?.[t] ?? '', a = abs.get(id), iz = izin.get(id) ?? '';
+    const j = cuti.get(id) ?? '';
+    if (cuti.has(id)) l.push({ t: /^cuti/i.test(j) ? j : j ? `Cuti ${j}` : 'Cuti', w: 'b-amber' });
+    else if (ket.has(id) && !iz) l.push({ t: ket.get(id)!, w: 'b-amber' });
+    if (iz) for (const x of iz.split(' + ')) l.push({ t: x, w: 'b-blue' });
+    if (a?.kerja_dari === 'wfh' && !/wfh/i.test(iz)) l.push({ t: 'WFH', w: 'b-blue' });
+    if (a?.kerja_dari === 'dlk' && !/dinas/i.test(l.map((x) => x.t).join())) l.push({ t: 'Dinas luar kota', w: 'b-blue' });
+    if (a && a.terlambat === 1 && a.telat_diizinkan !== 1 && !/terlambat/i.test(iz)) l.push({ t: `Terlambat (masuk ${jm(a.in_time)})`, w: 'b-red' });
+    else if (a && String(a.in_time) > BATAS_MASUK && !l.length) l.push({ t: `Masuk ${jm(a.in_time)}`, w: 'b-gray' });
+    if (!l.length) {
+      if (st === 'libur') l.push({ t: 'Libur', w: 'b-gray' });
+      else if (st === 'mangkir') l.push({ t: 'Tidak hadir', w: 'b-red' });
+      else if (st === 'belum') l.push({ t: 'Belum absen', w: 'b-gray' });
+    }
+    const unik = l.filter((x, n) => l.findIndex((y) => y.t.toLowerCase() === x.t.toLowerCase()) === n);
+    if (unik.length) hasil.set(id, unik);
+  }
+  return hasil;
 }
 
 async function superAdmin() {
@@ -77,8 +110,9 @@ export const aksiMakanSiang: KumpulanAksi = {
     const baris = await hitungHari(t);
     const dapat = new Set(baris.filter((b) => b.dapat).map((b) => b.userId));
     // karyawan nonaktif (sudah keluar) tetap bisa ditambahkan; akun Super Admin hanya yang berdivisi Direksi (bukan akun HR / sistem)
-    const karyawan = (await q("SELECT id, nama, dept, aktif FROM users WHERE (role<>'direktur' OR dept='Direksi') ORDER BY aktif DESC, nama")).filter((u) => !dapat.has(u.id as number))
-      .map((u) => ({ id: u.id, nama: u.nama, dept: u.dept ?? '', nonaktif: u.aktif !== 1 }));
+    const semua = (await q("SELECT * FROM users WHERE (role<>'direktur' OR dept='Direksi') ORDER BY aktif DESC, nama")).filter((u) => !dapat.has(u.id as number));
+    const label = await statusPilih(t, semua);
+    const karyawan = semua.map((u) => ({ id: u.id, nama: u.nama, dept: u.dept ?? '', nonaktif: u.aktif !== 1, status: label.get(u.id as number) ?? [] }));
     const mk = await daftarKecuali(), idK = [...mk.keys()];
     const kecuali = idK.length ? (await q(`SELECT id, nama, dept FROM users WHERE id IN (${idK.map(() => '?').join(',')}) ORDER BY nama`, idK))
       .map((u) => ({ id: u.id, nama: u.nama, dept: u.dept ?? '', mulai: mk.get(u.id as number) ?? '' })) : [];

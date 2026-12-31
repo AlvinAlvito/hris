@@ -18,14 +18,14 @@ function barisOrang(x: Baris, st: string, a: Baris | undefined, keterangan: stri
     telat: st === 'telat' ? Number(a?.menit_telat ?? 0) : 0, dari: a?.kerja_dari === 'wfh' ? 'WFH' : a?.kerja_dari === 'dlk' ? 'Dinas' : '', keterangan };
 }
 /* cuti & izin yang disetujui pada satu tanggal: user_id -> keterangan */
-async function cutiKetPada(t: string) {
+export async function cutiKetPada(t: string) {
   const ket = new Map((await q("SELECT user_id, jenis, sesi FROM ketidakhadiran WHERE tanggal=? AND status='Disetujui'", [t]))
     .map((r) => [r.user_id as number, labelKet(r.jenis) + (r.sesi ? ` (${r.sesi})` : '')]));
   const cuti = new Map((await q("SELECT user_id, jenis FROM cuti WHERE status='Disetujui' AND mulai<=? AND selesai>=?", [t, t])).map((r) => [r.user_id as number, r.jenis as string]));
   return { ket, cuti };
 }
 /* izin yang disetujui tetapi karyawan tetap bekerja pada tanggal itu: WFH, setengah hari (ketidakhadiran), izin terlambat & pulang lebih awal (pengajuan) */
-async function izinHadirPada(t: string) {
+export async function izinHadirPada(t: string) {
   const izin = new Map<number, string[]>();
   const tambah = (uid: number, teks: string) => { const l = izin.get(uid) ?? []; if (!l.includes(teks)) l.push(teks); izin.set(uid, l); };
   for (const r of await q("SELECT user_id, jenis, sesi FROM ketidakhadiran WHERE tanggal=? AND status='Disetujui' AND jenis IN ('wfh','setengah_hari')", [t]))

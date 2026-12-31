@@ -4,7 +4,8 @@ import { tglIndo } from './format';
 
 export type BarisMakan = { userId: number; nama: string; nik: string; dept: string; jabatan: string; masuk: string; pulang: string; otomatis: boolean; dapat: boolean; alasan: string;
   koreksi: { aksi: string; alasan: string; oleh: string; waktu: string } | null };
-export type DataMakan = { tanggal: string; batas: string; baris: BarisMakan[]; karyawan: { id: number; nama: string; dept: string; nonaktif?: boolean }[];
+export type KaryawanPilih = { id: number; nama: string; dept: string; nonaktif?: boolean; status?: { t: string; w: string }[] };
+export type DataMakan = { tanggal: string; batas: string; baris: BarisMakan[]; karyawan: KaryawanPilih[];
   kecuali: { id: number; nama: string; dept: string; mulai: string }[];
   stat: { dapat: number; otomatis: number; tambah: number; hapus: number; tidak: number } };
 
