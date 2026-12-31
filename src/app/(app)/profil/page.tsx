@@ -124,14 +124,15 @@ function Akun() {
     await api('logout', {}, true).catch(() => {});
     setMe(null); router.replace('/masuk');
   };
-  const pin = (v: string, set: (x: string) => void) => <input type="password" inputMode="numeric" maxLength={6} value={v} onChange={(e) => set(e.target.value.replace(/\D/g, ''))} />;
+  // PIN lama bisa lebih dari 6 digit (PIN awal dari HC 8 digit, mis. 12341234); PIN baru tetap 6 digit
+  const pin = (v: string, set: (x: string) => void, maks = 6) => <input type="password" inputMode="numeric" maxLength={maks} value={v} onChange={(e) => set(e.target.value.replace(/\D/g, ''))} />;
   return (<>
     <div className="card"><h3><Ikon n="palette" />Tampilan</h3><div className="muted small">Mode terang / gelap untuk akun Anda.</div>
       <div className="seg" style={{ marginTop: 12 }}>{[['terang', 'sun', 'Terang'], ['gelap', 'moon', 'Gelap'], ['auto', 'monitor', 'Otomatis']].map(([v, ic, t]) =>
         <button key={v} type="button" className={mode === v ? 'on' : ''} onClick={() => pilih(v)}><Ikon n={ic} />{t}</button>)}</div>
       <button className="btn soft" disabled={mode === (me.modeTampilan || 'auto')} onClick={simpanMode}><Ikon n="check" />Simpan Tampilan</button></div>
     <div className="card"><h3><Ikon n="lock" />Ganti PIN</h3>
-      <label style={{ marginTop: 0 }}>PIN lama</label>{pin(lama, setLama)}
+      <label style={{ marginTop: 0 }}>PIN lama</label>{pin(lama, setLama, 12)}
       <label>PIN baru (6 digit angka)</label>{pin(baru, setBaru)}
       <label>Ulangi PIN baru</label>{pin(ulang, setUlang)}
       <button className="btn" disabled={!lama || baru.length !== 6} onClick={gantiPin}><Ikon n="key-round" />Simpan PIN Baru</button></div>
