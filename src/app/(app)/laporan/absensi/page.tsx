@@ -1,11 +1,12 @@
 'use client';
 /* Laporan absensi per tanggal / rentang tanggal: status setiap pegawai, bisa difilter & diekspor */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAplikasi } from '@/components/Aplikasi';
 import { Ikon } from '@/components/Ikon';
 import { NavigasiHalaman } from '@/components/NavigasiHalaman';
 import { api } from '@/lib/klien/api';
 import { keExcel } from '@/lib/klien/excel';
+import { analisis, gambarGrafik, gambarPersen, INFO_KAT, namaFileLaporan, persen, type Analisis, type BarisAbs } from '@/lib/klien/laporanGrafik';
 import { geserTgl, jamKerjaTeks, tglIndo, tglPendek, todayStr } from '@/lib/klien/format';
 
 type Data = Record<string, any>;
@@ -51,6 +52,7 @@ export default function LaporanAbsensi() {
     <div className="kpis lap-kpi">{KAT.map(([k, t, ic]) => (
       <button key={k} className={'kpi lap-k' + (kat === k ? ' on' : '')} onClick={() => { setKat(kat === k ? '' : k); setPage(1); }}>
         <div className="ico"><Ikon n={ic} /></div><div className="v">{data?.ringkas[k] ?? 0}</div><div className="k">{t}</div></button>))}</div>
+    {kat && data && <GrafikKategori dari={data.dari} sampai={data.sampai} kat={kat} />}
     <div className="card">
       <div className="page-head" style={{ margin: 0 }}><h3 style={{ margin: 0 }}><Ikon n="file-spreadsheet" />Absensi
         {data && <span className="m">{data.dari === data.sampai ? tglIndo(data.dari) : `${tglPendek(data.dari)} – ${tglPendek(data.sampai)}`}</span>}</h3>
@@ -70,4 +72,57 @@ export default function LaporanAbsensi() {
       {data && <NavigasiHalaman page={data.page} total={data.total} totalPages={data.totalPages} ubah={setPage} />}
     </div>
   </>);
+}
+
+/* Grafik & persentase kategori terpilih untuk seluruh karyawan dalam periode; pratinjau = gambar JPG yang diunduh (2 halaman) */
+function GrafikKategori({ dari, sampai, kat }: { dari: string; sampai: string; kat: string }) {
+  const { galat } = useAplikasi();
+  const [semua, setSemua] = useState<{ kunci: string; baris: BarisAbs[] } | null>(null);
+  const [gambar, setGambar] = useState<{ kunci: string; url: [string, string]; blob: [Blob, Blob] } | null>(null);
+  const kunciData = dari + '|' + sampai;
+  useEffect(() => {
+    if (semua?.kunci === kunciData) return;
+    let batal = false;
+    setSemua(null);
+    api<Data>('lap_harian', { dari, sampai, all: true }).then((r) => { if (!batal) setSemua({ kunci: kunciData, baris: r.baris ?? [] }); }).catch(galat);
+    return () => { batal = true; };
+  }, [kunciData]);
+  const a: Analisis | null = useMemo(() => (semua && semua.kunci === kunciData ? analisis(semua.baris, kat, dari, sampai) : null), [semua, kat, kunciData]);
+  const kunciGambar = kunciData + '|' + kat;
+  useEffect(() => {
+    if (!a) return;
+    let batal = false;
+    Promise.all([gambarGrafik(a), gambarPersen(a)]).then(([g, p]) => {
+      if (batal) return;
+      setGambar((lama) => { lama?.url.forEach((u) => URL.revokeObjectURL(u)); return { kunci: kunciGambar, url: [URL.createObjectURL(g), URL.createObjectURL(p)], blob: [g, p] }; });
+    }).catch(galat);
+    return () => { batal = true; };
+  }, [a]);
+  useEffect(() => () => { setGambar((lama) => { lama?.url.forEach((u) => URL.revokeObjectURL(u)); return null; }); }, []);
+  const siap = gambar?.kunci === kunciGambar && a;
+  const unduh = (n: 0 | 1) => {
+    if (!siap) return;
+    const el = document.createElement('a');
+    el.href = gambar.url[n]; el.download = namaFileLaporan(a, n ? '2-persentase' : '1-grafik');
+    document.body.appendChild(el); el.click(); el.remove();
+  };
+  const info = INFO_KAT[kat];
+  return (
+    <div className="card">
+      <div className="page-head" style={{ margin: 0 }}>
+        <h3 style={{ margin: 0 }}><Ikon n="chart-pie" />Grafik &amp; Persentase · {info.judul}
+          {a && <span className="m">{a.total.toLocaleString('id-ID')} {info.satuan} · {persen(a.total, a.basis)} · {a.orangKena} dari {a.orangTotal} karyawan</span>}</h3>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn ghost sm auto" disabled={!siap} onClick={() => unduh(0)}><Ikon n="image" />Hal. 1 Grafik</button>
+          <button className="btn ghost sm auto" disabled={!siap} onClick={() => unduh(1)}><Ikon n="image" />Hal. 2 Persentase</button>
+          <button className="btn sm auto" disabled={!siap} onClick={() => { unduh(0); setTimeout(() => unduh(1), 400); }}><Ikon n="download" />Unduh 2 halaman (JPG)</button>
+        </div>
+      </div>
+      <p className="tiny muted" style={{ margin: '6px 0 0' }}>Seluruh karyawan dalam periode ini, tanpa filter pencarian. Pratinjau di bawah sama persis dengan gambar yang diunduh.</p>
+      {!siap ? <div className="skel" style={{ height: 320, marginTop: 12 }} /> : (
+        <div className="lap-grafik">
+          <a href={gambar.url[0]} target="_blank" rel="noreferrer"><img src={gambar.url[0]} alt={`Grafik ${info.judul}`} /></a>
+          <a href={gambar.url[1]} target="_blank" rel="noreferrer"><img src={gambar.url[1]} alt={`Persentase ${info.judul}`} /></a>
+        </div>)}
+    </div>);
 }

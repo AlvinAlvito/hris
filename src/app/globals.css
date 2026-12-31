@@ -380,6 +380,9 @@ td.r,th.r{text-align:right}
 .lap-k .ico .ik{width:16px;height:16px}
 .lap-k .v{font-size:22px;margin-top:6px}
 .lap-k.on{border-color:var(--sky);box-shadow:0 0 0 3px var(--ring)}
+.lap-grafik{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px;align-items:start}
+.lap-grafik img{width:100%;height:auto;display:block;border-radius:12px;border:1px solid var(--line)}
+@media (max-width:900px){.lap-grafik{grid-template-columns:1fr}}
 .rayakan{display:flex;gap:12px;overflow-x:auto;padding:4px 2px 6px;scrollbar-width:none}
 .rayakan .p{flex:0 0 auto;width:112px;text-align:center;padding:12px 8px;border-radius:14px;background:var(--surface-2);border:1px solid var(--line)}
 .rayakan .p .nm{font-weight:700;font-size:12.5px;margin-top:6px;line-height:1.25}
