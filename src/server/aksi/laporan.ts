@@ -361,7 +361,7 @@ export const aksiLaporan: KumpulanAksi = {
       const p = periodeCuti(u, tgl), dalam = (t: string) => t >= p.mulai && t <= p.selesai;
       const iz: Record<string, number> = {};
       for (const r of izinAll) if (r.user_id === u.id && dalam(r.tanggal)) iz[r.jenis] = (iz[r.jenis] ?? 0) + 1;
-      const jatah = jatahCuti(u), pakai = await cutiTerpakai(u, tgl);
+      const jatah = jatahCuti(u, tgl), pakai = await cutiTerpakai(u, tgl);
       hasil.push({
         userId: u.id, nik: u.nik, nama: u.nama, divisi: u.dept, jabatan: u.jabatan, berhak: cutiAktif(u), periode: p, jatah, terpakai: pakai,
         menunggu: await cutiPending(u, tgl), penyesuaian: await cutiPenyesuaian(u, tgl), sisa: await sisaCuti(u, tgl),

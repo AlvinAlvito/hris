@@ -127,7 +127,7 @@ async function ringkasanKaryawan(a: Baris) {
     kehadiran: st,
     izin_disetujui_per_jenis: Object.fromEntries(izin.map((x) => [labelKet(x.jenis), Number(x.n)])),
     cuti_pada_periode: cuti,
-    cuti_tahunan: { berhak: cutiAktif(u), jatah: jatahCuti(u), periode: periodeCuti(u), keterangan_periode: 'periode cuti = 12 bulan sejak tanggal masuk, bukan tahun kalender', terpakai_periode_ini: await cutiTerpakai(u), terpakai_di_luar_hris: await cutiPenyesuaian(u), sisa: cutiAktif(u) ? await sisaCuti(u) : 0 },
+    cuti_tahunan: { berhak: cutiAktif(u), jatah: jatahCuti(u), periode: periodeCuti(u), keterangan_periode: 'mulai 2027 periode cuti = tahun kalender (reset 12 hari tiap Januari; tahun masuk bulan kerja ke-13 dapat jatah sesuai sisa bulan); sebelum 2027 periode = 12 bulan sejak tanggal masuk', terpakai_periode_ini: await cutiTerpakai(u), terpakai_di_luar_hris: await cutiPenyesuaian(u), sisa: cutiAktif(u) ? await sisaCuti(u) : 0 },
     pengajuan_lain: aju.map((x) => ({ jenis: labelJenis(x.jenis), status: x.status, jumlah: Number(x.n) })),
     keterlambatan_terbesar: telatTerbesar.map((x) => ({ tanggal: x.tanggal, masuk: jam5(x.in_time), jadwal: jam5(x.jadwal_in), menit: Number(x.menit_telat) })),
   };

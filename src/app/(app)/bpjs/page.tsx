@@ -39,6 +39,7 @@ export default function Bpjs() {
         ['building-2', 'Iuran perusahaan', rupiah(jumlah('perusahaan')), ''], ['user', 'Iuran karyawan (potong gaji)', rupiah(jumlah('karyawan')), ''],
         ['banknote', 'Total setoran / bulan', rupiah(jumlah('total')), 'c-green']] as string[][]).map(([ic, k, v, w]) =>
         <div key={k} className={'kpi ' + w}><div className="ico"><Ikon n={ic} /></div><div className="v" style={{ fontSize: 20 }}>{v}</div><div className="k">{k}</div></div>)}</div>
+      {tk && (d.perluDaftar ?? []).length > 0 && <PerluDaftar l={d.perluDaftar} ubah={(id) => { const x = d.baris.find((b: Data) => b.id === id); if (x) bukaSheet(<FormPeserta jenis={jenis} x={x} selesai={muat} />); }} />}
       <div className="card">
         <div className="page-head" style={{ margin: 0 }}><h3 style={{ margin: 0 }}><Ikon n="shield-check" />{NAMA[jenis]}</h3>
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -238,4 +239,25 @@ function ImportBpjs({ jenis, selesai }: { jenis: 'tk' | 'kes'; selesai: () => vo
     </>}
     <button className="btn ghost" onClick={tutupSheet}>{beres ? 'Selesai' : 'Batal'}</button>
   </>);
+}
+
+/* Pengingat: karyawan yang (hampir) memasuki bulan kerja ke-4 tetapi belum punya nomor BPJS Ketenagakerjaan */
+function PerluDaftar({ l, ubah }: { l: Data[]; ubah: (id: number) => void }) {
+  const lewat = l.filter((k) => k.hari <= 0).length, [semua, setSemua] = useState(false), tampil = semua ? l : l.slice(0, 5);
+  return (
+    <div className="card" style={{ borderColor: 'var(--warning)' }}>
+      <div className="page-head" style={{ margin: 0 }}><h3 style={{ margin: 0 }}><Ikon n="bell" />Perlu didaftarkan BPJS Ketenagakerjaan
+        <span className="m">{lewat} sudah masuk bulan kerja ke-4{l.length - lewat ? ` · ${l.length - lewat} segera (≤ 7 hari)` : ''}</span></h3></div>
+      <div className="tiny muted" style={{ marginTop: 4 }}>Karyawan wajib didaftarkan saat memasuki bulan kerja ke-4 (tanggal masuk + 3 bulan). HC &amp; Super Admin mendapat notifikasi H-7 dan saat bulan ke-4 dimulai.
+        Daftar ini hilang sendiri setelah nomor kartu diisi.</div>
+      <div className="tblwrap" style={{ marginTop: 10 }}><table><thead><tr><th>Nama</th><th>Divisi</th><th>Tgl masuk</th><th>Masuk bulan ke-4</th><th>Status</th><th /></tr></thead><tbody>
+        {tampil.map((k) => (
+          <tr key={k.id}><td><b>{k.nama}</b><div className="tiny muted">{k.nik}{k.jabatan ? ` · ${k.jabatan}` : ''}</div></td><td>{k.dept || '-'}</td>
+            <td className="num">{tglPendek(k.tglMasuk)}</td><td className="num">{tglPendek(k.bulan4)}</td>
+            <td><span className={'badge ' + (k.hari > 0 ? 'b-amber' : 'b-red')}>{k.hari > 0 ? `${k.hari} hari lagi` : k.hari === 0 ? 'Mulai hari ini' : (-k.hari > 60 ? `Lewat ${Math.floor(-k.hari / 30)} bulan` : `Lewat ${-k.hari} hari`)}</span>
+              {k.ikut && <> <span className="badge b-gray" title="Tercatat ikut BPJS TK di payroll, tetapi nomor kartu masih kosong">Nomor belum diisi</span></>}</td>
+            <td className="r"><button className="btn ghost sm auto" onClick={() => ubah(k.id)}><Ikon n="pencil" />Isi nomor</button></td></tr>))}
+      </tbody></table></div>
+      {l.length > 5 && <button className="btn ghost sm auto" style={{ marginTop: 8 }} onClick={() => setSemua(!semua)}>{semua ? 'Tampilkan lebih sedikit' : `Tampilkan semua (${l.length})`}</button>}
+    </div>);
 }

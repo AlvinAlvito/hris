@@ -157,18 +157,32 @@ export function cutiAktif(u: User): boolean {
   if (u.cuti_mode === 'off') return false;
   return bulanKerja(u.tgl_masuk) >= 12;
 }
-export function jatahCuti(u: User): number { return cutiAktif(u) ? Number(u.jatah) : 0; }
-/* Periode cuti tahunan: 12 bulan berulang sejak tanggal pertama masuk (bukan tahun kalender).
-   Cuti dihitung masuk periode tanggal mulainya; sisa periode lama tidak terbawa. */
+/* Cuti tahunan (arahan HRGA 31 Des 2026, berlaku mulai 1 Januari 2027):
+   - periode = tahun kalender (1 Jan – 31 Des); setiap Januari jatah kembali penuh (12 hari), sisa tahun lalu tidak terbawa;
+   - tahun ketika karyawan memasuki bulan kerja ke-13: jatah sesuai sisa bulan pada tahun itu
+     (bulan ke-13 jatuh di Juli = Juli–Desember = 6 hari), lalu penuh lagi mulai Januari berikutnya.
+   Sampai 31 Des 2026 tetap memakai aturan lama: periode 12 bulan berulang sejak tanggal masuk.
+   Cuti dihitung masuk periode tanggal mulainya. */
+export const AWAL_CUTI_KALENDER = '2027-01-01';
+export function jatahCuti(u: User, tgl = tglWIB()): number {
+  if (!cutiAktif(u)) return 0;
+  const penuh = Number(u.jatah);
+  if (tgl < AWAL_CUTI_KALENDER || u.cuti_mode === 'on' || !u.tgl_masuk) return penuh;
+  const bulan13 = tambahTahun(String(u.tgl_masuk).slice(0, 10), 1);   // awal bulan kerja ke-13
+  if (bulan13.slice(0, 4) !== tgl.slice(0, 4)) return penuh;
+  return Math.round((penuh * (13 - Number(bulan13.slice(5, 7)))) / 12);
+}
 function tambahTahun(t: string, n: number): string {
   const y = Number(t.slice(0, 4)) + n, md = t.slice(5);
   return md === '02-29' && !(y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0)) ? `${y}-02-28` : `${y}-${md}`;
 }
 export function periodeCuti(u: User, tgl = tglWIB()): { mulai: string; selesai: string } {
+  if (tgl >= AWAL_CUTI_KALENDER) return { mulai: tgl.slice(0, 4) + '-01-01', selesai: tgl.slice(0, 4) + '-12-31' };
   const masuk = String(u.tgl_masuk || tgl).slice(0, 10);
   let n = Math.max(0, Number(tgl.slice(0, 4)) - Number(masuk.slice(0, 4)));
   if (n > 0 && tambahTahun(masuk, n) > tgl) n--;
-  return { mulai: tambahTahun(masuk, n), selesai: tambahHari(tambahTahun(masuk, n + 1), -1) };
+  const selesai = tambahHari(tambahTahun(masuk, n + 1), -1), batas = tambahHari(AWAL_CUTI_KALENDER, -1);
+  return { mulai: tambahTahun(masuk, n), selesai: selesai > batas ? batas : selesai };
 }
 async function jumlahCuti(u: User, status: string, tgl?: string): Promise<number> {
   const p = periodeCuti(u, tgl);
@@ -183,7 +197,7 @@ export async function cutiPenyesuaian(u: User, tgl?: string): Promise<number> {
   return Number((await nilai('SELECT hari FROM cuti_penyesuaian WHERE user_id=? AND tahun=?', [u.id, Number(periodeCuti(u, tgl).mulai.slice(0, 4))])) ?? 0);
 }
 export async function sisaCuti(u: User, tgl?: string): Promise<number> {
-  return jatahCuti(u) - (await cutiTerpakai(u, tgl)) - (await cutiPenyesuaian(u, tgl));
+  return jatahCuti(u, tgl) - (await cutiTerpakai(u, tgl)) - (await cutiPenyesuaian(u, tgl));
 }
 /* HC menetapkan sisa cuti periode berjalan; cuti yang disetujui sesudahnya tetap mengurangi sisa ini */
 export async function aturSisaCuti(u: User, sisa: number, oleh: string): Promise<void> {

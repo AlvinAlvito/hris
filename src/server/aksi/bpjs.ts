@@ -6,6 +6,7 @@ import { exec, q, q1, transaksi, type Baris } from '@/lib/db';
 import { gagal, i, s } from '@/lib/http';
 import { logAksi, need, rupiah } from '@/lib/aturan';
 import { setg } from '@/lib/pengaturan';
+import { daftarPerluBpjsTk } from '@/lib/bpjsPengingat';
 import { hitungBPJS, type SetelanBpjs } from '@/lib/pph21';
 import { POLA_TGL } from '@/lib/waktu';
 import type { KumpulanAksi } from '../daftar';
@@ -64,7 +65,8 @@ export const aksiBpjs: KumpulanAksi = {
       baris.push({ id: 'L' + x.id, lainId: x.id, lain: true, nik: '', nama: x.nama, jabatan: x.keterangan || 'Bukan karyawan', dept: '', keterangan: x.keterangan,
         ktp: x.no_ktp, lahir: tglTeks(x.tgl_lahir), kartu: x.kartu, ikut: true, ikutJp, upah, upahKhusus: true, upahGaji: upah, adaGaji: false, ...iuranPeserta(jenis, upah, true, ikutJp, prm) });
     }
-    return { jenis, setelan: prm, npp: await setg('bpjs_npp', ''), kodeBu: await setg('bpjs_kes_kode', ''), perusahaan: await setg('perusahaan', 'Yayasan Pendidikan POSI'), baris };
+    return { jenis, setelan: prm, npp: await setg('bpjs_npp', ''), kodeBu: await setg('bpjs_kes_kode', ''), perusahaan: await setg('perusahaan', 'Yayasan Pendidikan POSI'), baris,
+      perluDaftar: jenis === 'tk' ? await daftarPerluBpjsTk() : [] };
   },
 
   /* tambah / ubah peserta BPJS yang bukan karyawan HRIS (tanpa akun, tidak masuk payroll) */

@@ -1,5 +1,5 @@
 'use client';
-/* Laporan cuti per pegawai pada periode masing-masing (12 bulan sejak tanggal masuk): jatah, terpakai, sisa, dan tanggal cuti yang diambil */
+/* Laporan cuti per pegawai pada periode cuti (mulai 2027 tahun kalender; sebelumnya 12 bulan sejak tanggal masuk): jatah, terpakai, sisa, dan tanggal cuti yang diambil */
 import { useEffect, useState } from 'react';
 import { useAplikasi } from '@/components/Aplikasi';
 import { Ikon } from '@/components/Ikon';

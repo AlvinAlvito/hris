@@ -207,7 +207,7 @@ function TabCuti({ v, set }: P) {
   return (<>
     <h3 style={{ marginTop: 0 }}><Ikon n="plane" />Cuti & dinas luar kota</h3>
     <div className="grid-3" style={{ gap: 12 }}>
-      <Angka v={v} set={set} k="jatah_default" label="Jatah cuti tahunan default" satuan="hari" ket="Untuk karyawan baru; jatah per orang tetap bisa diubah di Edit Karyawan. Hak cuti aktif setelah 12 bulan kerja." />
+      <Angka v={v} set={set} k="jatah_default" label="Jatah cuti tahunan default" satuan="hari" ket="Untuk karyawan baru; jatah per orang tetap bisa diubah di Edit Karyawan. Hak cuti aktif setelah 12 bulan kerja. Mulai 2027 jatah kembali penuh tiap 1 Januari; tahun pertama berhak mendapat jatah sesuai sisa bulan (mis. bulan kerja ke-13 jatuh Juli = 6 hari)." />
       <Angka v={v} set={set} k="dlk_kompensasi" label="Kompensasi dinas luar kota" rp satuan="/hari" ket="Senin–Sabtu & tanggal merah. Dipakai di Laporan Dinas Luar Kota dan rekap Excel Finance." />
       <Angka v={v} set={set} k="dlk_kompensasi_minggu" label="Kompensasi dinas luar kota hari Minggu" rp satuan="/hari" ket="Khusus hari dinas yang jatuh pada hari Minggu." />
     </div>

@@ -11,6 +11,7 @@ import { kirimNotif } from '@/lib/notifikasi';
 import { epoch, jamWIB, tglWIB } from '@/lib/waktu';
 import { periksaPajakKendaraan } from '@/lib/asetPengingat';
 import { periksaKontrakBerakhir } from '@/lib/kontrakPengingat';
+import { periksaBpjsTk } from '@/lib/bpjsPengingat';
 import { prosesOutboxFins } from '@/lib/fins';
 import { teruskanMenungguAtasan } from './aksi/dana';
 
@@ -60,6 +61,8 @@ export function mulaiPengingat(): void {
     catch (e) { console.error('[pengingat pajak]', e); }
     try { await jalankanDalamKonteks({ ip: '', ua: '' }, () => periksaKontrakBerakhir()); }
     catch (e) { console.error('[pengingat kontrak]', e); }
+    try { await jalankanDalamKonteks({ ip: '', ua: '' }, () => periksaBpjsTk()); }
+    catch (e) { console.error('[pengingat bpjs tk]', e); }
     // kirim ulang pesan ke FINS yang tertunda (pengajuan lama yang menunggu atasan ikut diteruskan dulu)
     try { await jalankanDalamKonteks({ ip: '', ua: '' }, () => teruskanMenungguAtasan()); await prosesOutboxFins(); }
     catch (e) { console.error('[integrasi fins]', e); }

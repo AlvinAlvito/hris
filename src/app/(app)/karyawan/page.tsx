@@ -370,7 +370,7 @@ function FormKaryawan({ u, list, cabang, org, selesai, awal, dariLamaran }: { u:
       <label>Jatah cuti per tahun (hari)</label><input type="number" min={0} max={60} value={v.jatah} onChange={set('jatah')} />
       {u?.cutiAktif ? <>
         <label>Sisa cuti periode {rentangTgl(u.cutiPeriode?.mulai, u.cutiPeriode?.selesai)} (hari)</label><input type="number" min={0} max={60} value={v.sisaCuti} onChange={set('sisaCuti')} />
-        <div className="tiny muted" style={{ marginTop: 4 }}>Ubah bila sebagian cuti periode ini sudah dipakai di luar HRIS. Cuti yang disetujui nanti tetap mengurangi angka ini. Periode cuti berulang tiap 12 bulan sejak tanggal masuk, lalu jatah kembali penuh.</div></>
+        <div className="tiny muted" style={{ marginTop: 4 }}>Ubah bila sebagian cuti periode ini sudah dipakai di luar HRIS. Cuti yang disetujui nanti tetap mengurangi angka ini. Mulai 2027 periode cuti = tahun kalender: jatah kembali penuh tiap 1 Januari (sisa tahun lalu tidak terbawa); di tahun karyawan memasuki bulan kerja ke-13, jatahnya sesuai sisa bulan tahun itu.</div></>
         : u && <div className="tiny muted" style={{ marginTop: 6 }}>Sisa cuti bisa diatur setelah hak cuti karyawan ini aktif.</div>}
       <div className="sep" />
       <label style={{ marginTop: 0 }}>Pola jam kerja</label>
