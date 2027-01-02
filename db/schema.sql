@@ -1035,9 +1035,10 @@ CREATE TABLE IF NOT EXISTS proyek (
   tgl_mulai    DATE NULL,
   tgl_selesai  DATE NULL,
   ringkasan    VARCHAR(1000) NOT NULL DEFAULT '',
+  induk_id     INT NULL,                              -- sub proyek: proyek induknya (bertingkat seperti folder)
   created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  INDEX (pemilik_id), INDEX (status)
+  INDEX (pemilik_id), INDEX (status), INDEX (induk_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- komentar atasan / HC pada satu catatan pekerjaan

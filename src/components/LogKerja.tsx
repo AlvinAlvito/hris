@@ -9,7 +9,7 @@ import { jamKerjaTeks, jamStr, tglIndo, todayStr } from '@/lib/klien/format';
 export type JenisPeriode = 'hari' | 'minggu' | 'bulan';
 export type Periode = { jenis: JenisPeriode; dari: string; sampai: string; label: string; sebelum: string; sesudah: string };
 export type Kategori = { id: number; nama: string; divisi?: string };
-export type ProyekPilih = { id: number; nama: string; ikon: string };
+export type ProyekPilih = { id: number; nama: string; ikon: string; tingkat?: number; jalur?: string };
 export const NAMA_HARIAN = 'Kerjaan Harian';
 export type Komentar = { id: number; oleh: string; isi: string; waktu: string };
 export type Log = { id: number; tanggal: string; kategoriId: number | null; kategori: string; uraian: string; jamMulai: string; jamSelesai: string; durasi: number;
@@ -90,7 +90,7 @@ export function FormLog({ kategori, proyek = [], awal, hariIni, selesai, batal }
     <div className="lk-form">
       <label style={{ marginTop: 0 }}>Proyek</label>
       <select value={v.proyekId} onChange={(e) => set('proyekId', +e.target.value)} aria-label="Proyek">
-        <option value={0}>🗂️ {NAMA_HARIAN}</option>{daftarProyek.map((p) => <option key={p.id} value={p.id}>{p.ikon ? p.ikon + ' ' : '📁 '}{p.nama}</option>)}</select>
+        <option value={0}>🗂️ {NAMA_HARIAN}</option>{daftarProyek.map((p) => <option key={p.id} value={p.id}>{'\u00A0\u00A0\u00A0'.repeat(p.tingkat ?? 0)}{p.tingkat ? '↳ ' : ''}{p.ikon || '📁'} {p.nama}</option>)}</select>
       {!proyek.length && <div className="tiny muted lk-proyek-ket">Belum ada proyek dari atasan Anda, jadi pekerjaan masuk ke <b>{NAMA_HARIAN}</b>.</div>}
       <div className="row">
         <div><label style={{ marginTop: 0 }}>Tanggal</label><input type="date" value={v.tanggal} max={v.status === 'rencana' ? undefined : hariIni} onChange={(e) => set('tanggal', e.target.value)} /></div>

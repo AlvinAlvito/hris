@@ -12,7 +12,7 @@ import { api } from '@/lib/klien/api';
 import { tglPendek } from '@/lib/klien/format';
 
 type Tugas = Log & { userId: number; nama: string; foto: string; dept: string; milikSaya: boolean; bolehAtur: boolean; bolehKomentar: boolean; bolehHapus: boolean };
-type Proyek = { id: number; nama: string; ikon: string; status: string; statusLabel: string; prioritas: string; prioritasLabel: string; pemilikId: number; pemilik: string;
+type Proyek = { id: number; nama: string; jalur: string; indukId: number | null; tingkat: number; ikon: string; status: string; statusLabel: string; prioritas: string; prioritasLabel: string; pemilikId: number; pemilik: string;
   pemilikFoto: string; untukSemua: boolean; mulai: string | null; selesai: string | null; ringkasan: string; total: number; tuntas: number; orang: number; menit: number; bolehUbah: boolean };
 type Orang = { id: number; nama: string; foto: string; dept: string; jabatan: string };
 type Data = { tugas: Tugas[]; proyek: Proyek[]; orang: Orang[]; kategori: Kategori[]; divisi: string[]; kelola: boolean; admin: boolean; saya: number; catat: boolean;
@@ -62,13 +62,16 @@ export default function HalamanProyek() {
   const tugas = useMemo(() => {
     if (!d) return [];
     const c = f.cari.trim().toLowerCase();
-    return d.tugas.filter((t) => (!f.orang || t.userId === f.orang) && (f.proyek < 0 || t.proyekId === f.proyek) && (!f.status || t.status === f.status)
+    const dalam = f.proyek > 0 ? new Set([f.proyek, ...pohon(d).turunan(f.proyek)]) : null;   // proyek + seluruh sub proyeknya
+    return d.tugas.filter((t) => (!f.orang || t.userId === f.orang) && (f.proyek < 0 || (dalam ? dalam.has(t.proyekId) : t.proyekId === 0)) && (!f.status || t.status === f.status)
       && (!f.prioritas || t.prioritas === f.prioritas) && (!c || [t.uraian, t.nama, t.proyek, t.kategori, t.keterangan].some((v) => String(v ?? '').toLowerCase().includes(c))));
   }, [d, f]);
 
   /* ---------- lembar (sheet) ---------- */
   const bukaTugas = useCallback((t: Tugas) => { if (d) bukaSheet(<DetailTugas awal={t} d={d} segarkan={muat} />, { besar: true, saatTutup: muat }); }, [d, bukaSheet, muat]);
-  const bukaProyek = useCallback((p: Proyek) => { if (d) bukaSheet(<DetailProyek p={p} d={d} segarkan={muat} bukaTugas={bukaTugas} />, { besar: true, saatTutup: muat }); }, [d, bukaSheet, muat, bukaTugas]);
+  const refBuka = useRef<(p: Proyek) => void>(() => undefined);
+  const bukaProyek = useCallback((p: Proyek) => { if (d) bukaSheet(<DetailProyek p={p} d={d} segarkan={muat} bukaTugas={bukaTugas} bukaProyek={(x) => refBuka.current(x)} />, { besar: true, saatTutup: muat }); }, [d, bukaSheet, muat, bukaTugas]);
+  refBuka.current = bukaProyek;
   const tugasBaru = (awal: Partial<{ proyekId: number; status: string }> = {}) => {
     if (!d) return;
     setMenuBaru(false);
@@ -82,7 +85,7 @@ export default function HalamanProyek() {
       <FormLog kategori={d.kategori} proyek={pilihanProyek(d)} hariIni={d.hariIni} awal={{ proyekId: awal.proyekId ?? 0, status: awal.status }}
         selesai={() => { tutupSheet(); muat(); }} batal={tutupSheet} /></>);
   };
-  const proyekBaru = () => { if (!d) return; setMenuBaru(false); bukaSheet(<FormProyek admin={d.admin} selesai={() => { tutupSheet(); muat(); }} batal={tutupSheet} />); };
+  const proyekBaru = () => { if (!d) return; setMenuBaru(false); bukaSheet(<FormProyek d={d} selesai={() => { tutupSheet(); muat(); }} batal={tutupSheet} />); };
 
   // dari notifikasi: /proyek?tugas=ID atau /proyek?proyek=ID
   useEffect(() => {
@@ -129,7 +132,7 @@ export default function HalamanProyek() {
           <option value={0}>Semua orang</option>{d.orang.map((o) => <option key={o.id} value={o.id}>{o.nama}</option>)}</select>}
         <select value={f.proyek} onChange={(e) => setF((x) => ({ ...x, proyek: +e.target.value }))} aria-label="Proyek">
           <option value={-1}>Semua proyek</option><option value={0}>🗂️ {NAMA_HARIAN}</option>
-          {d.proyek.map((p) => <option key={p.id} value={p.id}>{ikonProyek(p)} {p.nama}</option>)}</select>
+          {daftarBertingkat(d, true).map((p) => <option key={p.id} value={p.id}>{labelPilih(p)}</option>)}</select>
         <select value={f.status} onChange={(e) => setF((x) => ({ ...x, status: e.target.value }))} aria-label="Status">
           <option value="">Semua status</option>{KOLOM.map((k) => <option key={k} value={k}>{LABEL_ST[k]}</option>)}</select>
         <select value={f.prioritas} onChange={(e) => setF((x) => ({ ...x, prioritas: e.target.value }))} aria-label="Prioritas">
@@ -152,8 +155,34 @@ export default function HalamanProyek() {
 }
 
 /* proyek yang boleh dipilih untuk to-do milik seseorang (server tetap memeriksa ulang) */
-function pilihanProyek(d: Data) {
-  return d.proyek.filter((p) => p.status !== 'selesai' && p.status !== 'batal').map((p) => ({ id: p.id, nama: p.nama, ikon: p.ikon }));
+function pilihanProyek(d: Data) { return daftarBertingkat(d, false); }
+
+/* pohon proyek di sisi klien: anak langsung, seluruh turunan; sub proyek yang induknya tidak terlihat dianggap proyek utama */
+const URUT_STATUS_PR: Record<string, number> = { berjalan: 0, rencana: 1, backlog: 2, ditunda: 3, selesai: 4, batal: 5 };
+const urutProyek = (l: Proyek[]) => [...l].sort((a, b) => (URUT_STATUS_PR[a.status] - URUT_STATUS_PR[b.status]) || a.nama.localeCompare(b.nama, 'id'));
+function pohon(d: Data) {
+  const ada = new Set(d.proyek.map((p) => p.id)), per = new Map<number, Proyek[]>();
+  for (const p of d.proyek) { const k = p.indukId && ada.has(p.indukId) ? p.indukId : 0; if (!per.has(k)) per.set(k, []); per.get(k)!.push(p); }
+  const anak = (id: number) => urutProyek(per.get(id) ?? []);
+  const turunan = (id: number): number[] => anak(id).flatMap((x) => [x.id, ...turunan(x.id)]);
+  return { anak, akar: anak(0), turunan };
+}
+/* daftar proyek berurutan seperti folder (induk lalu sub proyeknya), untuk pilihan di form & filter */
+type PilihBertingkat = { id: number; nama: string; ikon: string; tingkat: number; jalur: string };
+function daftarBertingkat(d: Data, semua: boolean): PilihBertingkat[] {
+  const { anak, akar } = pohon(d), hasil: PilihBertingkat[] = [];
+  const jalan = (l: Proyek[], t: number) => { for (const p of l) {
+    if (semua || (p.status !== 'selesai' && p.status !== 'batal')) hasil.push({ id: p.id, nama: p.nama, ikon: p.ikon, tingkat: t, jalur: p.jalur });
+    jalan(anak(p.id), t + 1);
+  } };
+  jalan(akar, 0);
+  return hasil;
+}
+const labelPilih = (p: { nama: string; ikon: string; tingkat?: number }) => `${'\u00A0\u00A0\u00A0'.repeat(p.tingkat ?? 0)}${p.tingkat ? '↳ ' : ''}${p.ikon || '📁'} ${p.nama}`;
+/* rekap proyek + seluruh sub proyeknya */
+function rekapPohon(d: Data, p: Proyek) {
+  const ids = new Set([p.id, ...pohon(d).turunan(p.id)]), l = d.proyek.filter((x) => ids.has(x.id));
+  return { total: l.reduce((a, x) => a + x.total, 0), tuntas: l.reduce((a, x) => a + x.tuntas, 0), menit: l.reduce((a, x) => a + x.menit, 0), sub: ids.size - 1 };
 }
 
 /* ================= TABEL TUGAS (dipakai Per Proyek, Tabel, dan halaman proyek) ================= */
@@ -193,49 +222,48 @@ function sel(t: Tugas, k: Kolom) {
 }
 
 /* ================= TAMPILAN: PER PROYEK ================= */
+/* proyek tampil bertingkat seperti folder: sub proyek berada di dalam induknya (hanya bila ada) */
 function PerProyek({ d, tugas, f, bukaTugas, bukaProyek, baru }: { d: Data; tugas: Tugas[]; f: Saring; bukaTugas: (t: Tugas) => void; bukaProyek: (p: Proyek) => void;
   baru: (a?: { proyekId?: number }) => void }) {
   const [tutup, setTutup] = useState<Record<number, boolean>>({});
-  const kelompok = useMemo(() => {
-    const per = new Map<number, Tugas[]>();
-    for (const t of tugas) { const k = t.proyekId || 0; if (!per.has(k)) per.set(k, []); per.get(k)!.push(t); }
-    const saringan = f.cari || f.orang || f.status || f.prioritas;
-    const g: { id: number; p: Proyek | null; isi: Tugas[] }[] = [];
-    if (f.proyek <= 0 && (per.get(0)?.length || !saringan)) g.push({ id: 0, p: null, isi: per.get(0) ?? [] });
-    for (const p of d.proyek) {
-      if (f.proyek > 0 && p.id !== f.proyek) continue;
-      if (f.proyek === 0) continue;
-      const isi = per.get(p.id) ?? [];
-      // proyek kosong tetap tampil bila masih aktif (kecuali sedang mencari)
-      if (!isi.length && (saringan || p.status === 'selesai' || p.status === 'batal')) continue;
-      g.push({ id: p.id, p, isi });
-    }
-    return g;
-  }, [d.proyek, tugas, f]);
+  const { anak, akar } = useMemo(() => pohon(d), [d]);
+  const per = useMemo(() => { const m = new Map<number, Tugas[]>(); for (const t of tugas) { const k = t.proyekId || 0; if (!m.has(k)) m.set(k, []); m.get(k)!.push(t); } return m; }, [tugas]);
+  const saringan = !!(f.cari || f.orang || f.status || f.prioritas);
+  const jumlah = (id: number): number => (per.get(id)?.length ?? 0) + anak(id).reduce((a, x) => a + jumlah(x.id), 0);
+  // proyek kosong tetap tampil bila masih aktif (kecuali sedang mencari / menyaring)
+  const terlihat = (p: Proyek) => jumlah(p.id) > 0 || (!saringan && p.status !== 'selesai' && p.status !== 'batal');
+  const akarTampil = (f.proyek > 0 ? d.proyek.filter((p) => p.id === f.proyek) : f.proyek === 0 ? [] : akar).filter(terlihat);
+  const harian = f.proyek <= 0 && (!!per.get(0)?.length || !saringan);
   const kolom: Kolom[] = d.tim ? ['nama', 'status', 'orang', 'tanggal', 'prioritas', 'ringkasan', 'tag', 'berkas'] : ['nama', 'status', 'tanggal', 'prioritas', 'ringkasan', 'tag', 'berkas'];
-  if (!kelompok.length) return <div className="nt-kosong"><Ikon n="list-checks" />Tidak ada tugas yang cocok.</div>;
-  return (<div className="nt-kelompok-daftar">{kelompok.map(({ id, p, isi }) => {
+  if (!harian && !akarTampil.length) return <div className="nt-kosong"><Ikon n="list-checks" />Tidak ada tugas yang cocok.</div>;
+
+  const kelompok = (id: number, p: Proyek | null): ReactNode => {
+    const isi = per.get(id) ?? [], subs = p ? anak(p.id).filter(terlihat) : [];
     const urut = [...isi].sort((a, b) => (URUT_ST[a.status] - URUT_ST[b.status]) || b.tanggal.localeCompare(a.tanggal) || b.id - a.id);
     const tuntas = isi.filter((t) => t.status === 'selesai').length, ditutup = tutup[id];
     return (
-      <section key={id} className="nt-kelompok">
+      <section key={id} className={'nt-kelompok' + (p?.tingkat ? ' sub' : '')}>
         <div className="nt-kelompok-kepala">
           <button type="button" className={'nt-lipat' + (ditutup ? ' tutup' : '')} onClick={() => setTutup((x) => ({ ...x, [id]: !x[id] }))} aria-label={ditutup ? 'Buka' : 'Lipat'}><Ikon n="chevron-down" /></button>
           <button type="button" className="nt-kelompok-nama" onClick={() => p && bukaProyek(p)} disabled={!p}>
             <span className="nt-emoji">{p ? ikonProyek(p) : '🗂️'}</span><b>{p ? p.nama : NAMA_HARIAN}</b></button>
           <span className="nt-jml">{isi.length}</span>
+          {subs.length > 0 && <span className="nt-sub-jml"><Ikon n="folder-kanban" />{subs.length} sub</span>}
           {p && <Pil w={WARNA_PR[p.status]} titik>{p.statusLabel}</Pil>}
           {p && d.tim && <span className="nt-pemilik"><Avatar u={{ nama: p.pemilik, foto: p.pemilikFoto }} ukuran={18} /></span>}
         </div>
         {!ditutup && <>
-          {urut.length ? <TabelTugas tugas={urut} kolom={kolom} bukaTugas={bukaTugas} /> : <div className="nt-kosong kecil">Belum ada tugas di proyek ini.</div>}
-          <div className="nt-kaki">
+          {urut.length ? <TabelTugas tugas={urut} kolom={kolom} bukaTugas={bukaTugas} />
+            : !subs.length && <div className="nt-kosong kecil">Belum ada tugas di proyek ini.</div>}
+          {(urut.length > 0 || !subs.length) && <div className="nt-kaki">
             {(d.kelola || d.catat) ? <button type="button" className="nt-tambah" onClick={() => baru({ proyekId: id })}><Ikon n="plus" />Tugas baru</button> : <span />}
             <span className="nt-rekap">SELESAI <b>{tuntas}/{isi.length}</b></span>
-          </div>
+          </div>}
+          {subs.length > 0 && <div className="nt-sub-daftar">{subs.map((x) => kelompok(x.id, x))}</div>}
         </>}
       </section>);
-  })}</div>);
+  };
+  return <div className="nt-kelompok-daftar">{harian && kelompok(0, null)}{akarTampil.map((p) => kelompok(p.id, p))}</div>;
 }
 
 /* ================= TAMPILAN: BOARD ================= */
@@ -297,8 +325,8 @@ function DaftarProyek({ d, bukaProyek, baru }: { d: Data; bukaProyek: (p: Proyek
   if (!d.proyek.length) return (<div className="nt-kosong"><Ikon n="folder-kanban" />Belum ada proyek.
     {d.kelola ? <button type="button" className="btn sm auto" onClick={baru}><Ikon n="plus" />Buat proyek pertama</button>
       : <span className="tiny">To-do Anda masuk ke <b>{NAMA_HARIAN}</b> sampai atasan membuat proyek.</span>}</div>);
-  return (<div className="nt-proyek-grid">{d.proyek.map((p) => {
-    const persen = p.total ? Math.round((p.tuntas / p.total) * 100) : 0;
+  return (<div className="nt-proyek-grid">{pohon(d).akar.map((p) => {
+    const g = rekapPohon(d, p), persen = g.total ? Math.round((g.tuntas / g.total) * 100) : 0;
     return (
       <button key={p.id} type="button" className="nt-proyek-kartu" onClick={() => bukaProyek(p)}>
         <div className="nt-proyek-atas"><span className="nt-emoji besar">{ikonProyek(p)}</span><Pil w={WARNA_PR[p.status]} titik>{p.statusLabel}</Pil></div>
@@ -309,9 +337,10 @@ function DaftarProyek({ d, bukaProyek, baru }: { d: Data; bukaProyek: (p: Proyek
           {(p.mulai || p.selesai) && <span className="nt-kecil"><Ikon n="calendar" />{tgl(p.mulai) || '…'} → {tgl(p.selesai) || '…'}</span>}
           <PrioPil p={p.prioritas} />
           {p.untukSemua && <Pil w="biru">Untuk semua</Pil>}
+          {g.sub > 0 && <span className="nt-sub-jml"><Ikon n="folder-kanban" />{g.sub} sub proyek</span>}
         </div>
         <div className="nt-progres"><i style={{ width: persen + '%' }} /></div>
-        <span className="nt-kecil">{p.tuntas}/{p.total} tugas selesai · {persen}%{p.orang ? ` · ${p.orang} orang` : ''}{p.menit ? ` · ${jam(p.menit)}` : ''}</span>
+        <span className="nt-kecil">{g.tuntas}/{g.total} tugas selesai · {persen}%{p.orang && !g.sub ? ` · ${p.orang} orang` : ''}{g.menit ? ` · ${jam(g.menit)}` : ''}</span>
       </button>);
   })}
   {d.kelola && <button type="button" className="nt-proyek-kartu baru" onClick={baru}><Ikon n="plus" />Proyek baru</button>}
@@ -319,16 +348,22 @@ function DaftarProyek({ d, bukaProyek, baru }: { d: Data; bukaProyek: (p: Proyek
 }
 
 /* ================= HALAMAN PROYEK ================= */
-function DetailProyek({ p, d, segarkan, bukaTugas }: { p: Proyek; d: Data; segarkan: () => void; bukaTugas: (t: Tugas) => void }) {
+function DetailProyek({ p, d, segarkan, bukaTugas, bukaProyek }: { p: Proyek; d: Data; segarkan: () => void; bukaTugas: (t: Tugas) => void; bukaProyek: (p: Proyek) => void }) {
   const { bukaSheet, tutupSheet, yakin, toast, galat } = useAplikasi();
-  const isi = d.tugas.filter((t) => t.proyekId === p.id).sort((a, b) => (URUT_ST[a.status] - URUT_ST[b.status]) || b.tanggal.localeCompare(a.tanggal));
-  const ubah = () => bukaSheet(<FormProyek admin={d.admin} awal={p} selesai={() => { tutupSheet(); segarkan(); }} batal={tutupSheet} />);
+  const { anak, turunan } = pohon(d), subs = anak(p.id), dalam = new Set([p.id, ...turunan(p.id)]), g = rekapPohon(d, p);
+  const isi = d.tugas.filter((t) => dalam.has(t.proyekId)).sort((a, b) => (URUT_ST[a.status] - URUT_ST[b.status]) || b.tanggal.localeCompare(a.tanggal));
+  // jalur induk (breadcrumb) seperti Notion
+  const leluhur: Proyek[] = [];
+  for (let x = d.proyek.find((y) => y.id === p.indukId); x && leluhur.length < 8; x = d.proyek.find((y) => y.id === x!.indukId)) leluhur.unshift(x);
+  const ubah = () => bukaSheet(<FormProyek d={d} awal={p} selesai={() => { tutupSheet(); segarkan(); }} batal={tutupSheet} />);
+  const subBaru = () => bukaSheet(<FormProyek d={d} indukAwal={p.id} selesai={() => { tutupSheet(); segarkan(); }} batal={tutupSheet} />);
   const hapus = async () => {
     if (await yakin('Hapus proyek ini?', p.nama, { ya: 'Hapus' })) api<{ pesan: string }>('pr_hapus', { id: p.id }).then((r) => { toast(r.pesan); tutupSheet(); segarkan(); }).catch(galat);
   };
   const beri = () => bukaSheet(<FormTugas d={d} proyekId={p.id} selesai={() => { tutupSheet(); segarkan(); }} batal={tutupSheet} />);
   return (
     <div className="nt-halaman">
+      {leluhur.length > 0 && <div className="nt-remah">{leluhur.map((x) => <span key={x.id}><button type="button" onClick={() => bukaProyek(x)}>{ikonProyek(x)} {x.nama}</button> / </span>)}</div>}
       <span className="nt-emoji raksasa">{ikonProyek(p)}</span>
       <h2 className="nt-halaman-judul">{p.nama}</h2>
       <div className="nt-prop-daftar">
@@ -336,17 +371,27 @@ function DetailProyek({ p, d, segarkan, bukaTugas }: { p: Proyek; d: Data; segar
         <Prop ic="user" k="Pemilik"><Orangnya nama={p.pemilik} foto={p.pemilikFoto} /></Prop>
         <Prop ic="calendar" k="Tanggal">{p.mulai || p.selesai ? `${tgl(p.mulai) || '…'} → ${tgl(p.selesai) || '…'}` : <span className="nt-kosong-nilai">Kosong</span>}</Prop>
         <Prop ic="flag" k="Prioritas">{p.prioritas ? <PrioPil p={p.prioritas} /> : <span className="nt-kosong-nilai">Kosong</span>}</Prop>
-        <Prop ic="chart-pie" k="Progres"><span className="nt-progres-teks"><span className="nt-progres kecil"><i style={{ width: (p.total ? (p.tuntas / p.total) * 100 : 0) + '%' }} /></span>{p.tuntas}/{p.total}</span></Prop>
+        <Prop ic="chart-pie" k="Progres"><span className="nt-progres-teks"><span className="nt-progres kecil"><i style={{ width: (g.total ? (g.tuntas / g.total) * 100 : 0) + '%' }} /></span>{g.tuntas}/{g.total}{g.sub ? ' (termasuk sub proyek)' : ''}</span></Prop>
         <Prop ic="users" k="Terlihat oleh">{p.untukSemua ? 'Semua karyawan' : `Tim ${p.pemilik}`}</Prop>
       </div>
       {p.ringkasan && <p className="nt-halaman-ringkas">{p.ringkasan}</p>}
       <div className="nt-halaman-aksi">
         {d.kelola && p.status !== 'selesai' && p.status !== 'batal' && <button type="button" className="btn sm auto" onClick={beri}><Ikon n="plus" />Tugas baru</button>}
         {p.bolehUbah && <button type="button" className="btn ghost sm auto" onClick={ubah}><Ikon n="pencil" />Ubah proyek</button>}
-        {p.bolehUbah && !p.total && <button type="button" className="btn ghost sm auto" onClick={hapus}><Ikon n="trash-2" />Hapus</button>}
+        {d.kelola && p.tingkat < 4 && <button type="button" className="btn ghost sm auto" onClick={subBaru}><Ikon n="folder-kanban" />Sub proyek baru</button>}
+        {p.bolehUbah && !p.total && !subs.length && <button type="button" className="btn ghost sm auto" onClick={hapus}><Ikon n="trash-2" />Hapus</button>}
       </div>
+      {subs.length > 0 && <>
+        <h4 className="nt-sub-judul"><Ikon n="folder-kanban" />Sub proyek <span>{subs.length}</span></h4>
+        <div className="nt-sub-baris">{subs.map((x) => { const gx = rekapPohon(d, x); return (
+          <button key={x.id} type="button" onClick={() => bukaProyek(x)}>
+            <span className="nt-emoji">{ikonProyek(x)}</span><b>{x.nama}</b>
+            {gx.sub > 0 && <span className="nt-sub-jml"><Ikon n="folder-kanban" />{gx.sub}</span>}
+            <Pil w={WARNA_PR[x.status]} titik>{x.statusLabel}</Pil>
+            <span className="nt-kecil">{gx.tuntas}/{gx.total}</span><Ikon n="chevron-right" /></button>); })}</div>
+      </>}
       <h4 className="nt-sub-judul"><Ikon n="list-checks" />Tugas <span>{isi.length}</span></h4>
-      {isi.length ? <TabelTugas tugas={isi} kolom={d.tim ? ['nama', 'status', 'orang', 'tanggal', 'prioritas', 'tag'] : ['nama', 'status', 'tanggal', 'prioritas', 'tag']} bukaTugas={bukaTugas} awalTampil={25} />
+      {isi.length ? <TabelTugas tugas={isi} kolom={[...(d.tim ? ['nama', 'status', 'orang'] : ['nama', 'status']), 'tanggal', 'prioritas', 'tag', ...(subs.length ? ['proyek'] : [])] as Kolom[]} bukaTugas={bukaTugas} awalTampil={25} />
         : <div className="nt-kosong kecil">Belum ada tugas pada periode ini.</div>}
     </div>
   );
@@ -405,7 +450,7 @@ function DetailTugas({ awal, d, segarkan }: { awal: Tugas; d: Data; segarkan: ()
           : t.prioritas ? <PrioPil p={t.prioritas} /> : <span className="nt-kosong-nilai">Kosong</span>}</Prop>
         <Prop ic="folder-kanban" k="Proyek">{t.bolehAtur
           ? <select className="nt-pilih" value={t.proyekId} onChange={(e) => { const p = pilihan.find((x) => x.id === +e.target.value); atur({ proyekId: +e.target.value }, { proyekId: +e.target.value, proyek: p?.nama ?? NAMA_HARIAN, proyekIkon: p?.id ? p.ikon : '' }); }}>
-            {pilihan.map((p) => <option key={p.id} value={p.id}>{p.ikon || '📁'} {p.nama}</option>)}</select>
+            {pilihan.map((p) => <option key={p.id} value={p.id}>{p.id ? labelPilih(p) : `${p.ikon} ${p.nama}`}</option>)}</select>
           : <span>{ikonProyek({ ikon: t.proyekIkon, id: t.proyekId })} {t.proyek || NAMA_HARIAN}</span>}</Prop>
         <Prop ic="tag" k="Tag">{t.kategori ? <Pil w={warnaTag(t.kategori)}>{t.kategori}</Pil> : <span className="nt-kosong-nilai">Kosong</span>}</Prop>
         <Prop ic="timer" k="Durasi">{t.durasi ? jam(t.durasi) : <span className="nt-kosong-nilai">Belum diisi</span>}</Prop>
@@ -452,7 +497,7 @@ function FormTugas({ d, proyekId, selesai, batal }: { d: Data; proyekId: number;
         {d.orang.map((o) => <option key={o.id} value={o.id}>{o.id === d.saya ? `${o.nama} (saya)` : o.nama}{o.dept ? ` · ${o.dept}` : ''}</option>)}</select>
       <div className="row">
         <div><label>Proyek</label><select value={v.proyekId} onChange={(e) => set('proyekId', +e.target.value)}>
-          <option value={0}>🗂️ {NAMA_HARIAN}</option>{proyek.map((p) => <option key={p.id} value={p.id}>{p.ikon || '📁'} {p.nama}</option>)}</select></div>
+          <option value={0}>🗂️ {NAMA_HARIAN}</option>{proyek.map((p) => <option key={p.id} value={p.id}>{labelPilih(p)}</option>)}</select></div>
         <div><label>Tenggat</label><input type="date" value={v.tenggat} min={d.hariIni} onChange={(e) => set('tenggat', e.target.value)} /></div>
       </div>
       <label>Prioritas</label>
@@ -474,22 +519,30 @@ function FormTugas({ d, proyekId, selesai, batal }: { d: Data; proyekId: number;
 }
 
 /* ================= FORM: PROYEK ================= */
-function FormProyek({ admin, awal, selesai, batal }: { admin: boolean; awal?: Proyek; selesai: () => void; batal: () => void }) {
+function FormProyek({ d, awal, indukAwal, selesai, batal }: { d: Data; awal?: Proyek; indukAwal?: number; selesai: () => void; batal: () => void }) {
   const { toast, galat } = useAplikasi();
-  const [v, setV] = useState({ nama: awal?.nama ?? '', ikon: awal?.ikon ?? '🚀', status: awal?.status ?? 'berjalan', prioritas: awal?.prioritas ?? '', mulai: awal?.mulai ?? '',
-    selesai: awal?.selesai ?? '', ringkasan: awal?.ringkasan ?? '', untukSemua: awal?.untukSemua ?? false });
+  const admin = d.admin, indukSemula = d.proyek.find((x) => x.id === indukAwal);
+  const [v, setV] = useState({ nama: awal?.nama ?? '', ikon: awal?.ikon ?? (indukSemula ? '📂' : '🚀'), status: awal?.status ?? 'berjalan', prioritas: awal?.prioritas ?? '', mulai: awal?.mulai ?? '',
+    selesai: awal?.selesai ?? '', ringkasan: awal?.ringkasan ?? '', untukSemua: awal?.untukSemua ?? indukSemula?.untukSemua ?? false, indukId: awal?.indukId ?? indukAwal ?? 0 });
+  // calon induk: semua proyek kecuali dirinya sendiri & sub proyeknya (agar tidak berputar)
+  const larang = awal ? new Set([awal.id, ...pohon(d).turunan(awal.id)]) : new Set<number>();
+  const calonInduk = daftarBertingkat(d, false).filter((x) => !larang.has(x.id) && x.tingkat < 4);
   const [kirim, setKirim] = useState(false);
-  const set = (k: keyof typeof v, x: string | boolean) => setV((y) => ({ ...y, [k]: x }));
+  const set = (k: keyof typeof v, x: string | boolean | number) => setV((y) => ({ ...y, [k]: x }));
   const simpan = async () => {
     setKirim(true);
     try { const r = await api<{ pesan: string }>('pr_simpan', { ...v, id: awal?.id ?? 0 }); toast(r.pesan); selesai(); } catch (e) { galat(e); } finally { setKirim(false); }
   };
   return (
     <div className="lk-form nt-form">
-      <h3><Ikon n="folder-kanban" />{awal ? 'Ubah Proyek' : 'Proyek Baru'}</h3>
+      <h3><Ikon n="folder-kanban" />{awal ? 'Ubah Proyek' : v.indukId ? 'Sub Proyek Baru' : 'Proyek Baru'}</h3>
       <div className="nt-emoji-pilih">{IKON_PILIH.map((e) => <button key={e} type="button" className={v.ikon === e ? 'on' : ''} onClick={() => set('ikon', e)}>{e}</button>)}
         <input value={IKON_PILIH.includes(v.ikon) ? '' : v.ikon} onChange={(e) => set('ikon', e.target.value)} placeholder="emoji lain" aria-label="Emoji lain" maxLength={8} /></div>
       <input className="nt-judul-input" value={v.nama} maxLength={150} onChange={(e) => set('nama', e.target.value)} placeholder="Nama proyek" autoFocus />
+      <label>Letak</label>
+      <select value={v.indukId} onChange={(e) => set('indukId', +e.target.value)} aria-label="Di dalam proyek">
+        <option value={0}>📁 Proyek utama (bukan sub proyek)</option>
+        {calonInduk.map((x) => <option key={x.id} value={x.id}>{labelPilih(x)}</option>)}</select>
       <div className="row">
         <div><label>Status</label><select value={v.status} onChange={(e) => set('status', e.target.value)}>{STATUS_PR.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></div>
         <div><label>Prioritas</label><select value={v.prioritas} onChange={(e) => set('prioritas', e.target.value)}>{PRIO.map(([k, t]) => <option key={k} value={k}>{k ? t : 'Tanpa'}</option>)}</select></div>

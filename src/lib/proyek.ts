@@ -36,9 +36,30 @@ export async function sqlProyekPilihan(u: User, a = ''): Promise<string> {
   return `(${a}untuk_semua=1${pemilik.length ? ` OR ${a}pemilik_id IN (${inList(pemilik)})` : ''})`;
 }
 
+/* seluruh pohon proyek (tabelnya kecil): jalur nama "Induk › Sub", tingkat, dan kunci urutan bertingkat */
+export const PEMISAH = ' › ';
+export const MAKS_TINGKAT = 5;
+export type Simpul = { id: number; nama: string; ikon: string; induk: number | null; status: string; jalur: string; tingkat: number; urut: string; leluhur: number[] };
+export async function pohonProyek(): Promise<Map<number, Simpul>> {
+  const baris = await q('SELECT id, nama, ikon, induk_id, status FROM proyek');
+  const per = new Map(baris.map((r) => [r.id as number, r]));
+  const hasil = new Map<number, Simpul>();
+  for (const r of baris) {
+    const rantai: Baris[] = [r];
+    let x = r;
+    while (x.induk_id && per.has(x.induk_id) && rantai.length <= MAKS_TINGKAT + 1 && !rantai.some((y) => y.id === x.induk_id)) { x = per.get(x.induk_id)!; rantai.unshift(x); }
+    hasil.set(r.id, { id: r.id, nama: r.nama, ikon: r.ikon, induk: r.induk_id && per.has(r.induk_id) ? r.induk_id : null, status: r.status,
+      jalur: rantai.map((y) => y.nama).join(PEMISAH), tingkat: rantai.length - 1, urut: rantai.map((y) => String(y.nama).toLowerCase() + '#' + y.id).join('\u0001'),
+      leluhur: rantai.slice(0, -1).map((y) => y.id as number) });
+  }
+  return hasil;
+}
+
 export async function proyekPilihan(u: User) {
-  return (await q(`SELECT id, nama, ikon FROM proyek WHERE ${AKTIF} AND ${await sqlProyekPilihan(u)} ORDER BY nama`))
-    .map((p) => ({ id: p.id as number, nama: p.nama as string, ikon: p.ikon as string }));
+  const pohon = await pohonProyek();
+  return (await q(`SELECT id FROM proyek WHERE ${AKTIF} AND ${await sqlProyekPilihan(u)}`))
+    .map((p) => pohon.get(p.id)!).filter(Boolean).sort((a, b) => a.urut.localeCompare(b.urut))
+    .map((p) => ({ id: p.id, nama: p.nama, jalur: p.jalur, ikon: p.ikon, tingkat: p.tingkat }));
 }
 
 /* validasi proyek untuk to-do milik u; proyek lama yang sudah selesai tetap boleh dipertahankan saat mengubah catatan */
@@ -50,10 +71,11 @@ export async function cekProyek(u: User, id: number, lamaId?: number | null): Pr
   return id;
 }
 
-/* nama proyek untuk sekumpulan id */
+/* nama proyek (berupa jalur "Induk › Sub") untuk sekumpulan id */
 export async function namaProyek(ids: (number | null | undefined)[]): Promise<Map<number, { nama: string; ikon: string }>> {
-  const unik = [...new Set(ids.filter((x): x is number => !!x))];
   const m = new Map<number, { nama: string; ikon: string }>();
-  if (unik.length) for (const p of await q(`SELECT id, nama, ikon FROM proyek WHERE id IN (${inList(unik)})`)) m.set(p.id, { nama: p.nama, ikon: p.ikon });
+  if (!ids.some(Boolean)) return m;
+  const pohon = await pohonProyek();
+  for (const id of new Set(ids)) { const p = id ? pohon.get(id) : undefined; if (p) m.set(p.id, { nama: p.jalur, ikon: p.ikon }); }
   return m;
 }

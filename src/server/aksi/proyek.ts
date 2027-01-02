@@ -7,7 +7,7 @@ import { exec, q, q1, sisipkan, type Baris } from '@/lib/db';
 import { gagal, i, s } from '@/lib/http';
 import { idBawahan, inList, isAdminUp, logAksi, need, type User } from '@/lib/aturan';
 import { beriTahu } from '@/lib/notifikasi';
-import { bolehKelolaProyek, LABEL_PRIORITAS, LABEL_STATUS_PROYEK, PRIORITAS, sqlProyekPilihan, STATUS_PROYEK } from '@/lib/proyek';
+import { bolehKelolaProyek, LABEL_PRIORITAS, LABEL_STATUS_PROYEK, MAKS_TINGKAT, pohonProyek, PRIORITAS, sqlProyekPilihan, STATUS_PROYEK } from '@/lib/proyek';
 import { POLA_TGL, tambahHari, tglWIB } from '@/lib/waktu';
 import { logRow, namaUntukLog } from './logKerja';
 import type { KumpulanAksi } from '../daftar';
@@ -65,15 +65,25 @@ export const aksiProyek: KumpulanAksi = {
 
     // proyek: HC/Super Admin semua; lainnya = miliknya + yang boleh dipilih + yang muncul pada to-do yang terlihat
     const dipakai = [...new Set(l.map((x) => x.proyek_id).filter(Boolean))] as number[];
-    const pr = await q(`SELECT pr.*, us.nama pemilik_nama, us.foto_profil pemilik_foto FROM proyek pr JOIN users us ON us.id=pr.pemilik_id
-      ${isAdminUp(u) ? '' : `WHERE pr.pemilik_id=? OR ${await sqlProyekPilihan(u, 'pr.')}${dipakai.length ? ` OR pr.id IN (${inList(dipakai)})` : ''}`}
-      ORDER BY FIELD(pr.status,'berjalan','rencana','backlog','ditunda','selesai','batal'), pr.nama`, isAdminUp(u) ? [] : [u.id]);
+    // sub proyek: sertakan induk & turunan dari proyek yang terlihat agar pohonnya utuh
+    const pohon = await pohonProyek();
+    let terlihat: number[] | null = null;
+    if (!isAdminUp(u)) {
+      const dasar = new Set((await q(`SELECT pr.id FROM proyek pr WHERE pr.pemilik_id=? OR ${await sqlProyekPilihan(u, 'pr.')}${dipakai.length ? ` OR pr.id IN (${inList(dipakai)})` : ''}`, [u.id])).map((x) => x.id as number));
+      const semua = new Set(dasar);
+      for (const id of dasar) for (const a of pohon.get(id)?.leluhur ?? []) semua.add(a);
+      for (const x of pohon.values()) if (x.leluhur.some((a) => dasar.has(a))) semua.add(x.id);
+      terlihat = [...semua];
+    }
+    const pr = (await q(`SELECT pr.*, us.nama pemilik_nama, us.foto_profil pemilik_foto FROM proyek pr JOIN users us ON us.id=pr.pemilik_id
+      ${terlihat === null ? '' : `WHERE pr.id IN (${inList(terlihat)})`}`)).sort((a, b) => (pohon.get(a.id)?.urut ?? '').localeCompare(pohon.get(b.id)?.urut ?? ''));
     const st = pr.length ? await q(`SELECT l.proyek_id, COUNT(*) n, SUM(l.status='selesai') sel, COUNT(DISTINCT l.user_id) org, SUM(l.durasi_menit * (l.status<>'rencana')) menit
       FROM log_kerja l WHERE l.proyek_id IN (${inList(pr.map((x) => x.id))})${ids === null ? '' : ` AND l.user_id IN (${inList(ids)})`} GROUP BY l.proyek_id`) : [];
     const stat = new Map(st.map((x) => [x.proyek_id as number, x]));
     const proyek = pr.map((x) => {
       const t = stat.get(x.id);
-      return { id: x.id, nama: x.nama, ikon: x.ikon, status: x.status, statusLabel: LABEL_STATUS_PROYEK[x.status], prioritas: x.prioritas, prioritasLabel: LABEL_PRIORITAS[x.prioritas] ?? '',
+      const sp = pohon.get(x.id);
+      return { id: x.id, nama: x.nama, jalur: sp?.jalur ?? x.nama, indukId: sp?.induk ?? null, tingkat: sp?.tingkat ?? 0, ikon: x.ikon, status: x.status, statusLabel: LABEL_STATUS_PROYEK[x.status], prioritas: x.prioritas, prioritasLabel: LABEL_PRIORITAS[x.prioritas] ?? '',
         pemilikId: x.pemilik_id, pemilik: x.pemilik_nama, pemilikFoto: fotoUrl(x.pemilik_foto), untukSemua: !!x.untuk_semua, mulai: x.tgl_mulai, selesai: x.tgl_selesai,
         ringkasan: x.ringkasan, total: Number(t?.n ?? 0), tuntas: Number(t?.sel ?? 0), orang: Number(t?.org ?? 0), menit: Number(t?.menit ?? 0),
         bolehUbah: x.pemilik_id === u.id || isAdminUp(u), dibuat: x.created_at };
@@ -102,9 +112,23 @@ export const aksiProyek: KumpulanAksi = {
     if (!(STATUS_PROYEK as readonly string[]).includes(status)) gagal('Status tidak sah');
     const mulai = tglAtauNull(s(m, 'mulai')), selesai = tglAtauNull(s(m, 'selesai'));
     if (mulai && selesai && selesai < mulai) gagal('Tanggal selesai lebih awal dari tanggal mulai');
+    // sub proyek: induk harus terlihat oleh pembuat, tidak berputar, maksimal MAKS_TINGKAT tingkat
+    let induk: number | null | undefined;
+    if (m.indukId !== undefined) {
+      induk = i(m, 'indukId') || null;
+      if (induk) {
+        const pohon = await pohonProyek(), ind = pohon.get(induk);
+        if (!ind) gagal('Proyek induk tidak ditemukan');
+        if (lama && (induk === lama.id || ind.leluhur.includes(lama.id))) gagal('Proyek tidak bisa dipindah ke dalam sub proyeknya sendiri');
+        const tinggi = lama ? Math.max(0, ...[...pohon.values()].filter((x) => x.leluhur.includes(lama.id)).map((x) => x.tingkat - (pohon.get(lama.id)?.tingkat ?? 0))) : 0;
+        if (ind.tingkat + 1 + tinggi > MAKS_TINGKAT) gagal(`Sub proyek paling dalam ${MAKS_TINGKAT} tingkat`);
+        if (!isAdminUp(u) && !(await q1(`SELECT id FROM proyek WHERE id=? AND (pemilik_id=? OR ${await sqlProyekPilihan(u)})`, [induk, u.id])))
+          gagal('Anda tidak dapat membuat sub proyek di dalam proyek ini');
+      }
+    }
     const data = { nama: nama.slice(0, 150), ikon: [...s(m, 'ikon')].slice(0, 2).join('').slice(0, 16), status, prioritas: bacaPrioritas(s(m, 'prioritas')),
       tgl_mulai: mulai, tgl_selesai: selesai, ringkasan: s(m, 'ringkasan').slice(0, 1000),
-      untuk_semua: isAdminUp(u) ? (m.untukSemua ? 1 : 0) : lama ? lama.untuk_semua : 0 };
+      untuk_semua: isAdminUp(u) ? (m.untukSemua ? 1 : 0) : lama ? lama.untuk_semua : 0, ...(induk !== undefined ? { induk_id: induk } : {}) };
     if (lama) {
       await exec(`UPDATE proyek SET ${Object.keys(data).map((k) => `${k}=:${k}`).join(',')} WHERE id=:__id`, { ...data, __id: lama.id });
       await logAksi(u.id, 'ubah_proyek', data.nama);
@@ -117,9 +141,10 @@ export const aksiProyek: KumpulanAksi = {
 
   async pr_hapus(m) {
     const u = await need();
-    const p = await q1('SELECT pr.*, (SELECT COUNT(*) FROM log_kerja WHERE proyek_id=pr.id) n FROM proyek pr WHERE pr.id=?', [i(m, 'id')]);
+    const p = await q1('SELECT pr.*, (SELECT COUNT(*) FROM log_kerja WHERE proyek_id=pr.id) n, (SELECT COUNT(*) FROM proyek WHERE induk_id=pr.id) sub FROM proyek pr WHERE pr.id=?', [i(m, 'id')]);
     if (!p) gagal('Proyek tidak ditemukan', 404);
     if (p.pemilik_id !== u.id && !isAdminUp(u)) gagal('Hanya pembuat proyek yang dapat menghapusnya', 403);
+    if (Number(p.sub) > 0) gagal(`Proyek ini masih punya ${p.sub} sub proyek. Hapus atau pindahkan sub proyeknya dulu.`);
     if (Number(p.n) > 0) gagal(`Proyek ini sudah dipakai ${p.n} tugas, jadi tidak dihapus. Ubah statusnya menjadi Selesai atau Dibatalkan agar tidak bisa dipilih lagi.`);
     await exec('DELETE FROM proyek WHERE id=?', [p.id]);
     await logAksi(u.id, 'hapus_proyek', p.nama);

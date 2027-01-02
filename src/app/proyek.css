@@ -135,6 +135,20 @@
 .nt-kosong.kecil{padding:14px;flex-direction:row;justify-content:center;font-size:13px;border-bottom:1px solid var(--nt-garis)}
 .nt-kosong-nilai{color:var(--nt-redup);opacity:.75}
 
+/* sub proyek (seperti folder di dalam folder) */
+.nt-sub-daftar{display:grid;gap:16px;margin:10px 0 4px 11px;padding-left:14px;border-left:2px solid var(--nt-garis)}
+.nt-kelompok.sub .nt-kelompok-nama{font-size:14px}
+.nt-sub-jml{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--nt-redup);font-weight:600;white-space:nowrap}
+.nt-sub-jml .ik{width:13px;height:13px}
+.nt-remah button{border:0;background:transparent;color:var(--nt-redup);font:inherit;padding:2px 4px;border-radius:5px;cursor:pointer}
+.nt-remah button:hover{background:var(--nt-hover);color:var(--nt-teks)}
+.nt-sub-baris{display:grid;border-top:1px solid var(--nt-garis)}
+.nt-sub-baris button{display:flex;align-items:center;gap:8px;padding:9px 6px;border:0;border-bottom:1px solid var(--nt-garis);background:transparent;color:var(--nt-teks);
+  font:inherit;text-align:left;cursor:pointer;min-width:0}
+.nt-sub-baris button:hover{background:var(--nt-hover)}
+.nt-sub-baris b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.nt-sub-baris>button>.ik{width:15px;height:15px;color:var(--nt-redup)}
+
 /* board */
 .nt-board{display:flex;gap:12px;overflow-x:auto;padding:10px 2px 16px;align-items:flex-start;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch}
 .nt-kolom{flex:0 0 272px;border-radius:12px;padding:8px;scroll-snap-align:start;background:color-mix(in srgb,var(--pil-bg) 45%,var(--surface));transition:box-shadow .15s}
@@ -233,6 +247,7 @@
   .nt-tabel td.k-nama{box-shadow:1px 0 0 var(--nt-garis)}
   .nt-tabel .k-ringkasan{width:180px}
   .nt-kolom{flex-basis:84vw}
+  .nt-sub-daftar{margin-left:4px;padding-left:9px}
   .nt-proyek-grid{grid-template-columns:1fr}
   .nt-prop{grid-template-columns:118px 1fr}
   .nt-halaman-judul{font-size:21px}
