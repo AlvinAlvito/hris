@@ -8,6 +8,7 @@ import { Ikon } from '@/components/Ikon';
 import { KameraAbsen } from '@/components/KameraAbsen';
 import { FormCuti, FormIzin, FormKoreksiAbsen } from '@/components/FormPengajuan';
 import { ItemPengumuman, useBukaPengumuman } from '@/components/Pengumuman';
+import { StatusPengajuan } from '@/components/StatusPengajuan';
 import { api } from '@/lib/klien/api';
 import { navTerlihat } from '@/lib/klien/nav';
 import { jamKerjaTeks, masaKerjaTeks, NAMA_BULAN, pad, salam, tglIndo, tglPendek, todayStr } from '@/lib/klien/format';
@@ -104,6 +105,8 @@ export default function Beranda() {
           <button className="btn out" disabled={!d || !a?.inTime || !!a?.outTime} onClick={() => absen('out')}><Ikon n="log-out" />Absen Pulang</button>
         </div>
       </section>
+
+      <StatusPengajuan pemicu={d} />
 
       <div className="judul-seksi">Layanan</div>
       <div className="quick">
