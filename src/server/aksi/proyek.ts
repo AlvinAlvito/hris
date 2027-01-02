@@ -36,6 +36,13 @@ async function cekProyekUntuk(u: User, pemilik: User, id: number, lamaId?: numbe
   if (!p) gagal('Proyek ini tidak bisa dipakai untuk karyawan tersebut');
   return id;
 }
+/* progres manual: kosong / null = disembunyikan, selain itu bilangan bulat 0–100 */
+function bacaProgres(v: unknown): number | null {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0 || n > 100) gagal('Progres harus 0–100%');
+  return Math.round(n);
+}
 function bacaPrioritas(v: string) {
   if (!(PRIORITAS as readonly string[]).includes(v)) gagal('Prioritas tidak sah');
   return v;
@@ -48,11 +55,16 @@ export const aksiProyek: KumpulanAksi = {
     let ids = await cakupanTugas(u);
     if (s(m, 'lingkup') === 'saya') ids = [u.id];
     const hari = i(m, 'hari', 30), hariIni = tglWIB();
-    const dari = hari > 0 ? tambahHari(hariIni, -Math.min(hari, 3650)) : '1970-01-01';
+    // periode: rentang tanggal pasti (hari / minggu / bulan / pilih tanggal), atau N hari terakhir + tugas terbuka bertenggat
+    const rDari = s(m, 'dari'), rSampai = s(m, 'sampai');
+    const rentang = POLA_TGL.test(rDari) && POLA_TGL.test(rSampai) && rDari <= rSampai && rDari >= tambahHari(rSampai, -3660);
+    const dari = rentang ? rDari : hari > 0 ? tambahHari(hariIni, -Math.min(hari, 3650)) : '1970-01-01';
     const divisi = s(m, 'divisi');
-    const w = ["us.role<>'direktur'", "(l.tanggal >= ? OR (l.status<>'selesai' AND l.tenggat IS NOT NULL))"], p: unknown[] = [dari];
+    const w = ["us.role<>'direktur'", rentang ? 'l.tanggal BETWEEN ? AND ?' : "(l.tanggal >= ? OR (l.status<>'selesai' AND l.tenggat IS NOT NULL))"], p: unknown[] = rentang ? [rDari, rSampai] : [dari];
+    const wTanpaDivisi = [...w], pTanpaDivisi = [...p];
     if (ids !== null) w.push(`l.user_id IN (${inList(ids)})`);
     if (divisi) { w.push('us.dept=?'); p.push(divisi); }
+    if (ids !== null) { wTanpaDivisi.push(`l.user_id IN (${inList(ids)})`); }
     const l = await q(`SELECT l.*, us.nama u_nama, us.foto_profil u_foto, us.dept u_dept, us.jabatan u_jabatan FROM log_kerja l JOIN users us ON us.id=l.user_id
       WHERE ${w.join(' AND ')} ORDER BY l.tanggal DESC, l.id DESC LIMIT 3000`, p);
     const kom = l.length ? await q(`SELECT * FROM log_komentar WHERE log_id IN (${inList(l.map((x) => x.id))}) ORDER BY id`) : [];
@@ -75,7 +87,7 @@ export const aksiProyek: KumpulanAksi = {
       for (const x of pohon.values()) if (x.leluhur.some((a) => dasar.has(a))) semua.add(x.id);
       terlihat = [...semua];
     }
-    const pr = (await q(`SELECT pr.*, us.nama pemilik_nama, us.foto_profil pemilik_foto FROM proyek pr JOIN users us ON us.id=pr.pemilik_id
+    const pr = (await q(`SELECT pr.*, us.nama pemilik_nama, us.foto_profil pemilik_foto, us.dept pemilik_dept FROM proyek pr JOIN users us ON us.id=pr.pemilik_id
       ${terlihat === null ? '' : `WHERE pr.id IN (${inList(terlihat)})`}`)).sort((a, b) => (pohon.get(a.id)?.urut ?? '').localeCompare(pohon.get(b.id)?.urut ?? ''));
     const st = pr.length ? await q(`SELECT l.proyek_id, COUNT(*) n, SUM(l.status='selesai') sel, COUNT(DISTINCT l.user_id) org, SUM(l.durasi_menit * (l.status<>'rencana')) menit
       FROM log_kerja l WHERE l.proyek_id IN (${inList(pr.map((x) => x.id))})${ids === null ? '' : ` AND l.user_id IN (${inList(ids)})`} GROUP BY l.proyek_id`) : [];
@@ -86,15 +98,20 @@ export const aksiProyek: KumpulanAksi = {
       return { id: x.id, nama: x.nama, jalur: sp?.jalur ?? x.nama, indukId: sp?.induk ?? null, tingkat: sp?.tingkat ?? 0, ikon: x.ikon, status: x.status, statusLabel: LABEL_STATUS_PROYEK[x.status], prioritas: x.prioritas, prioritasLabel: LABEL_PRIORITAS[x.prioritas] ?? '',
         pemilikId: x.pemilik_id, pemilik: x.pemilik_nama, pemilikFoto: fotoUrl(x.pemilik_foto), untukSemua: !!x.untuk_semua, mulai: x.tgl_mulai, selesai: x.tgl_selesai,
         ringkasan: x.ringkasan, total: Number(t?.n ?? 0), tuntas: Number(t?.sel ?? 0), orang: Number(t?.org ?? 0), menit: Number(t?.menit ?? 0),
-        bolehUbah: x.pemilik_id === u.id || isAdminUp(u), dibuat: x.created_at };
+        bolehUbah: x.pemilik_id === u.id || isAdminUp(u), dibuat: x.created_at, progres: x.progres === null || x.progres === undefined ? null : Number(x.progres),
+        divisi: x.pemilik_dept ?? '' };
     });
 
     // orang yang bisa diberi tugas (pemimpin): timnya + dirinya sendiri (Super Admin tidak mencatat to-do)
     const orang = kelola ? (await q(`SELECT id, nama, foto_profil, dept, jabatan FROM users WHERE aktif=1 AND akses='' AND role<>'direktur'${bawahan === null ? '' : ` AND id IN (${inList(bawahan)})`} ORDER BY nama`))
       .map((x) => ({ id: x.id, nama: x.nama, foto: fotoUrl(x.foto_profil), dept: x.dept, jabatan: x.jabatan })) : [];
     const semuaDivisi = isAdminUp(u) ? (await q("SELECT DISTINCT dept FROM users WHERE aktif=1 AND dept<>'' AND role<>'direktur' ORDER BY dept")).map((x) => x.dept) : [];
+    // jumlah tugas per divisi pada periode ini (untuk pilihan divisi HC / Super Admin)
+    const perDivisi: Record<string, number> = {};
+    if (isAdminUp(u)) for (const x of await q(`SELECT us.dept, COUNT(*) n FROM log_kerja l JOIN users us ON us.id=l.user_id WHERE ${wTanpaDivisi.join(' AND ')} GROUP BY us.dept`, pTanpaDivisi))
+      perDivisi[String(x.dept ?? '')] = Number(x.n);
     const kategori = (await q('SELECT id, nama FROM log_kategori WHERE aktif=1 ORDER BY urut, nama')).map((k) => ({ id: k.id, nama: k.nama }));
-    return { tugas, proyek, orang, kategori, divisi: semuaDivisi, kelola, admin: isAdminUp(u), saya: u.id, catat: u.role !== 'direktur',
+    return { tugas, proyek, orang, kategori, divisi: semuaDivisi, perDivisi, sampai: rentang ? rSampai : null, kelola, admin: isAdminUp(u), saya: u.id, catat: u.role !== 'direktur',
       tim: ids === null || ids.length > 1, hariIni, dari, terpotong: l.length >= 3000 };
   },
 
@@ -128,7 +145,8 @@ export const aksiProyek: KumpulanAksi = {
     }
     const data = { nama: nama.slice(0, 150), ikon: [...s(m, 'ikon')].slice(0, 2).join('').slice(0, 16), status, prioritas: bacaPrioritas(s(m, 'prioritas')),
       tgl_mulai: mulai, tgl_selesai: selesai, ringkasan: s(m, 'ringkasan').slice(0, 1000),
-      untuk_semua: isAdminUp(u) ? (m.untukSemua ? 1 : 0) : lama ? lama.untuk_semua : 0, ...(induk !== undefined ? { induk_id: induk } : {}) };
+      untuk_semua: isAdminUp(u) ? (m.untukSemua ? 1 : 0) : lama ? lama.untuk_semua : 0, ...(induk !== undefined ? { induk_id: induk } : {}),
+      ...(m.progres !== undefined ? { progres: bacaProgres(m.progres) } : {}) };
     if (lama) {
       await exec(`UPDATE proyek SET ${Object.keys(data).map((k) => `${k}=:${k}`).join(',')} WHERE id=:__id`, { ...data, __id: lama.id });
       await logAksi(u.id, 'ubah_proyek', data.nama);
@@ -137,6 +155,19 @@ export const aksiProyek: KumpulanAksi = {
     const baru = await sisipkan('proyek', { ...data, pemilik_id: u.id });
     await logAksi(u.id, 'buat_proyek', data.nama);
     return { pesan: 'Proyek dibuat', id: baru };
+  },
+
+  /* progres manual proyek (pembuat proyek / HC / Super Admin). Proyek yang punya sub proyek dihitung otomatis dari sub proyeknya. */
+  async pr_progres(m) {
+    const u = await need();
+    const p = await q1('SELECT pr.*, (SELECT COUNT(*) FROM proyek WHERE induk_id=pr.id) sub FROM proyek pr WHERE pr.id=?', [i(m, 'id')]);
+    if (!p) gagal('Proyek tidak ditemukan', 404);
+    if (p.pemilik_id !== u.id && !isAdminUp(u)) gagal('Progres diatur oleh pembuat proyek', 403);
+    const progres = bacaProgres(m.progres);
+    if (progres !== null && Number(p.sub) > 0) gagal('Progres proyek ini dihitung otomatis dari sub proyeknya');
+    await exec('UPDATE proyek SET progres=? WHERE id=?', [progres, p.id]);
+    await logAksi(u.id, 'progres_proyek', `${p.nama}: ${progres === null ? 'disembunyikan' : progres + '%'}`.slice(0, 255));
+    return { pesan: progres === null ? 'Bar progres disembunyikan' : `Progres ${progres}% disimpan`, progres };
   },
 
   async pr_hapus(m) {
