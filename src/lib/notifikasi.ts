@@ -24,10 +24,19 @@ export async function kunciVapid(): Promise<{ publik: string; privat: string }> 
   return { publik, privat };
 }
 
+/* jenis notifikasi yang boleh diterima akun berakses terbatas (sama dengan lib/aksesTerbatas.ts) */
+const NOTIF_AKSES: Record<string, string[]> = { aset: ['aset', 'pajak', 'info'] };
 /* simpan ke lonceng & kirim push. Kunci yang sama tidak dikirim dua kali (mis. pengingat harian). */
 export async function kirimNotif(userIds: number[], n: IsiNotif): Promise<number> {
-  const ids = [...new Set(userIds.filter((x) => Number.isInteger(x) && x > 0))];
+  let ids = [...new Set(userIds.filter((x) => Number.isInteger(x) && x > 0))];
   if (!ids.length) return 0;
+  // akun berakses terbatas (mis. akun GA, users.akses='aset') hanya menerima notifikasi jenis yang sesuai aksesnya
+  const terbatas = await q(`SELECT id, akses FROM users WHERE akses<>'' AND id IN (${ids.join(',')})`);
+  if (terbatas.length) {
+    const tolak = new Set(terbatas.filter((x) => !(NOTIF_AKSES[String(x.akses)] ?? []).includes(n.jenis ?? 'info')).map((x) => x.id as number));
+    ids = ids.filter((x) => !tolak.has(x));
+    if (!ids.length) return 0;
+  }
   const baru: number[] = [];
   for (const uid of ids) {
     const kunci = n.kunci ? `${n.kunci}:${uid}`.slice(0, 100) : null;

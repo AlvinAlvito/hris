@@ -14,7 +14,7 @@ export async function userPublik(u: User) {
   const sh = await shiftById(u.shift_id);
   const aktif = cutiAktif(u);
   return {
-    id: u.id, nik: u.nik, nama: u.nama, jabatan: u.jabatan, dept: u.dept, tglMasuk: u.tgl_masuk, role: u.role,
+    id: u.id, nik: u.nik, nama: u.nama, jabatan: u.jabatan, dept: u.dept, tglMasuk: u.tgl_masuk, role: u.role, akses: u.akses ?? '',
     cutiMode: u.cuti_mode, jatah: u.jatah, lokasiMode: u.lokasi_mode, minJarakKm: Number(u.min_jarak_km),
     baseLat: u.base_lat, baseLng: u.base_lng, baseLabel: u.base_label, baseSetBy: u.base_set_by, baseSetAt: u.base_set_at,
     aktif: u.aktif === 1, cabangId: u.cabang_id,

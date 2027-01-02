@@ -49,7 +49,7 @@ export const aksiAuth: KumpulanAksi = {
   async impersonasi_kembali() {
     const ss = await sesi();
     if (!ss.superadminUid) gagal('Sesi ini tidak sedang masuk sebagai karyawan');
-    const admin = await q1("SELECT * FROM users WHERE id=? AND role='direktur' AND aktif=1", [ss.superadminUid]);
+    const admin = await q1("SELECT * FROM users WHERE id=? AND role='direktur' AND akses='' AND aktif=1", [ss.superadminUid]);
     if (!admin) { ss.destroy(); gagal('Akun Super Admin asal sudah tidak aktif. Silakan masuk ulang.'); }
     const target = ss.uid ? await q1('SELECT id,nama,nik FROM users WHERE id=?', [ss.uid]) : null;
     await logAksi(admin.id, 'kembali_dari_akun_karyawan', target ? `${target.nama} (${target.nik})` : 'akun karyawan');

@@ -61,7 +61,7 @@ export async function me(): Promise<User | null> {
     if (!ss.uid) return null;
     const u = await q1('SELECT * FROM users WHERE id=? AND aktif=1', [ss.uid]);
     if (!u || !ss.superadminUid) return u;
-    const admin = await q1("SELECT id,nama FROM users WHERE id=? AND role='direktur' AND aktif=1", [ss.superadminUid]);
+    const admin = await q1("SELECT id,nama FROM users WHERE id=? AND role='direktur' AND akses='' AND aktif=1", [ss.superadminUid]);
     if (!admin) { ss.destroy(); return null; }
     return { ...u, impersonasi: { id: admin.id, nama: admin.nama } };
   });

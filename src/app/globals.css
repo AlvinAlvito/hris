@@ -381,6 +381,10 @@ td.r,th.r{text-align:right}
 .lap-k .v{font-size:22px;margin-top:6px}
 .lap-k.on{border-color:var(--sky);box-shadow:0 0 0 3px var(--ring)}
 .lap-grafik{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px;align-items:start}
+.as-mini{width:40px;height:40px;border-radius:8px;object-fit:cover;flex:0 0 auto;border:1px solid var(--line)}
+.as-foto-besar{display:block;width:100%;max-height:320px;object-fit:contain;border-radius:12px;background:var(--line);margin-bottom:8px}
+.as-foto-kosong{display:flex;gap:8px;align-items:center;justify-content:center;height:120px;border:1px dashed var(--line-2);border-radius:12px;color:var(--muted);margin-bottom:8px}
+.as-label{display:block;width:100%;border-radius:8px;background:#fff}
 .lap-grafik img{width:100%;height:auto;display:block;border-radius:12px;border:1px solid var(--line)}
 @media (max-width:900px){.lap-grafik{grid-template-columns:1fr}}
 .rayakan{display:flex;gap:12px;overflow-x:auto;padding:4px 2px 6px;scrollbar-width:none}

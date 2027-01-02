@@ -147,7 +147,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="sidefoot">
           <Link href="/profil" className="me">
             <Avatar u={me} ukuran={38} />
-            <div style={{ minWidth: 0, flex: 1 }}><div className="nm">{me.nama}</div><div className="rl">{labelRole(me.role)} · {me.nik}</div></div>
+            <div style={{ minWidth: 0, flex: 1 }}><div className="nm">{me.nama}</div><div className="rl">{labelRole(me.role, me.akses)} · {me.nik}</div></div>
             <button className="tbtn" id="btnKeluar" style={{ width: 36, height: 36 }} title="Keluar" onClick={(e) => { e.preventDefault(); keluar(); }}>
               <Ikon n="log-out" />
             </button>

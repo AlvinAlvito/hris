@@ -51,13 +51,15 @@ export const NAV: ItemNav[] = [
   { k: 'profil', href: '/profil', t: 'Profil Saya', ic: 'user', g: 'Akun', s: () => true, siap: true },
 ];
 
-export const navTerlihat = (m: Me) => NAV.filter((n) => n.siap && n.s(m));
-export const berandaAwal = (m: Me) => (m.role === 'direktur' ? (NAV.find((n) => n.k === 'dash')?.siap ? '/dashboard' : '/profil') : '/beranda');
+/* akun berakses terbatas (mis. akun GA: akses 'aset') hanya melihat menu aksesnya + Profil Saya */
+const MENU_AKSES: Record<string, string[]> = { aset: ['aset', 'profil'] };
+export const navTerlihat = (m: Me) => (m.akses ? NAV.filter((n) => n.siap && (MENU_AKSES[m.akses] ?? ['profil']).includes(n.k)) : NAV.filter((n) => n.siap && n.s(m)));
+export const berandaAwal = (m: Me) => (m.akses === 'aset' ? '/aset' : m.role === 'direktur' ? (NAV.find((n) => n.k === 'dash')?.siap ? '/dashboard' : '/profil') : '/beranda');
 
 /* menu bawah (HP): dua kiri, satu tombol bulat di tengah, satu kanan, lalu "Menu" */
 export function urutanBawah(m: Me) {
   const vis = navTerlihat(m).map((n) => n.k);
-  const tengah = vis.includes('dash') ? 'dash' : 'beranda';
-  const lain = ['beranda', 'inbox', 'ajuan', 'riwayat', 'slip', 'abs', 'kar', 'pay', 'info'].filter((k) => k !== tengah && vis.includes(k)).slice(0, 3);
+  const tengah = vis.includes('dash') ? 'dash' : vis.includes('beranda') ? 'beranda' : vis[0] ?? 'profil';
+  const lain = ['beranda', 'inbox', 'ajuan', 'riwayat', 'slip', 'abs', 'kar', 'pay', 'info', 'profil'].filter((k) => k !== tengah && vis.includes(k)).slice(0, 3);
   return { tengah, urut: [...lain.slice(0, 2), tengah, ...lain.slice(2)].map((k) => NAV.find((n) => n.k === k)!) };
 }

@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS users (
   pin_hash      VARCHAR(255) NOT NULL,
   tgl_masuk     DATE         NOT NULL,
   role          ENUM('karyawan','atasan','finance','admin','direktur') NOT NULL DEFAULT 'karyawan',
+  akses         VARCHAR(20) NOT NULL DEFAULT '',          -- akses terbatas: 'aset' = akun GA (hanya menu Aset); kosong = sesuai peran
   cuti_mode     ENUM('auto','on','off')             NOT NULL DEFAULT 'auto',
   jatah         INT          NOT NULL DEFAULT 12,
   lokasi_mode   ENUM('kantor','lapangan','bebas')   NOT NULL DEFAULT 'kantor',
@@ -1043,6 +1044,8 @@ CREATE TABLE IF NOT EXISTS aset_kendaraan (
   tgl_stnk    DATE NULL,                             -- masa berlaku STNK (perpanjangan 5 tahunan / ganti plat)
   keterangan  VARCHAR(500) NOT NULL DEFAULT '',
   pemegang_id INT NULL,                              -- karyawan yang memegang / memakai kendaraan (opsional)
+  foto        VARCHAR(40)  NOT NULL DEFAULT '',      -- nama berkas foto di uploads/aset (publik, nama acak)
+  kode        VARCHAR(16)  NULL,                     -- kode acak tautan publik / QR (/a/<kode>)
   aktif       TINYINT(1) NOT NULL DEFAULT 1,
   dibuat_oleh VARCHAR(150) NOT NULL DEFAULT '',
   created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -1062,6 +1065,8 @@ CREATE TABLE IF NOT EXISTS aset_barang (
   sejak         DATE NULL,                            -- dipegang sejak
   kondisi       ENUM('baik','perlu_perbaikan','rusak') NOT NULL DEFAULT 'baik',
   keterangan    VARCHAR(500) NOT NULL DEFAULT '',
+  foto          VARCHAR(40)  NOT NULL DEFAULT '',     -- nama berkas foto di uploads/aset (publik, nama acak)
+  kode          VARCHAR(16)  NULL,                    -- kode acak tautan publik / QR (/a/<kode>)
   status        ENUM('dipegang','dikembalikan') NOT NULL DEFAULT 'dipegang',
   tgl_kembali   DATE NULL,
   diverifikasi  TINYINT(1) NOT NULL DEFAULT 0,        -- sudah dicek HC

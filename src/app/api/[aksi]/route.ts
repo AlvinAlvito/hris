@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { AKSI } from '@/server/daftar';
 import { Gagal } from '@/lib/http';
 import { jalankanDalamKonteks } from '@/lib/konteks';
+import { cekAkses } from '@/lib/aksesTerbatas';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -13,7 +14,7 @@ async function tangani(req: Request, aksi: string, masukan: Record<string, any>)
   if (!fn) return NextResponse.json({ ok: false, error: 'Aksi tidak dikenal: ' + aksi }, { status: 404 });
   const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || req.headers.get('x-real-ip') || '';
   try {
-    const data = await jalankanDalamKonteks({ ip, ua: req.headers.get('user-agent') ?? '' }, () => fn(masukan, req));
+    const data = await jalankanDalamKonteks({ ip, ua: req.headers.get('user-agent') ?? '' }, async () => { const ganti = await cekAkses(aksi, masukan); return ganti ?? fn(masukan, req); });
     if (data instanceof Response) return data;
     return NextResponse.json({ ok: true, data }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {

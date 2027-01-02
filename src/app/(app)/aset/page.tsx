@@ -7,10 +7,11 @@ import { Ikon } from '@/components/Ikon';
 import { api } from '@/lib/klien/api';
 import { keExcel } from '@/lib/klien/excel';
 import { tglIndo, todayStr } from '@/lib/klien/format';
+import { cetakLabelQr, FotoQrAset, type AsetQr } from '@/components/AsetFotoQr';
 import { FormAset, FormKembali, LABEL_KONDISI, WARNA_KONDISI, type AsetBarang } from '@/components/FormAset';
 
 type Kendaraan = { id: number; jenis: 'motor' | 'mobil'; brand: string; merk: string; tahun: number | null; plat: string; tglPajak: string | null; sisaHari: number | null;
-  tglStnk: string | null; sisaHariStnk: number | null; keterangan: string; pemegangId: number | null; pemegang: string };
+  tglStnk: string | null; sisaHariStnk: number | null; keterangan: string; pemegangId: number | null; pemegang: string; foto: string; kode: string };
 type Data = { kendaraan: Kendaraan[]; karyawan: { id: number; nama: string }[]; ringkas: { mobil: number; motor: number; segera: number; lewat: number } };
 
 /* status jatuh tempo: merah = lewat / hari ini, kuning = ≤30 hari, hijau = aman */
@@ -36,7 +37,7 @@ export default function Aset() {
 }
 
 function TabKendaraan() {
-  const { galat, bukaSheet, toast, yakin } = useAplikasi();
+  const { galat, bukaSheet, toast, yakin, settings } = useAplikasi();
   const [d, setD] = useState<Data | null>(null), [filter, setFilter] = useState<'' | 'mobil' | 'motor'>(''), [cari, setCari] = useState('');
   const muat = useCallback(() => { api<Data>('aset_kendaraan_daftar', {}, true).then(setD).catch(galat); }, [galat]);
   useEffect(() => { muat(); }, [muat]);
@@ -52,6 +53,7 @@ function TabKendaraan() {
     if (!(await yakin(`Hapus ${k.plat} dari daftar aset?`, 'Pengingat pajak kendaraan ini ikut berhenti.', { ya: 'Hapus' }))) return;
     api<{ pesan: string }>('aset_kendaraan_hapus', { id: k.id }).then((r) => { toast(r.pesan); muat(); }).catch(galat);
   };
+  const qrK = (k: Kendaraan): AsetQr => ({ jenis: 'kendaraan', id: k.id, kode: k.kode, foto: k.foto, judul: `${k.brand} ${k.merk}`.trim(), sub: `${k.jenis === 'mobil' ? 'Mobil' : 'Motor'} · ${k.plat}` });
   const tampil = (d?.kendaraan ?? []).filter((k) => (!filter || k.jenis === filter)
     && (!cari || [k.brand, k.merk, k.plat, k.keterangan, String(k.tahun ?? '')].some((v) => v.toLowerCase().includes(cari.toLowerCase()))));
   const ekspor = () => d && keExcel(tampil.map((k, n) => ({ No: n + 1, Jenis: k.jenis === 'mobil' ? 'Mobil' : 'Motor', Brand: k.brand, Merk: k.merk, Tahun: k.tahun ?? '',
@@ -64,6 +66,7 @@ function TabKendaraan() {
         <div className="tiny muted">Pengingat pajak tahunan & STNK 5 tahunan otomatis ke HC & Super Admin: 30 hari, 7 hari, dan pada hari jatuh tempo.</div></div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button className="btn ghost sm auto" onClick={ekspor} disabled={!d?.kendaraan.length}><Ikon n="download" />Excel</button>
+        <button className="btn ghost sm auto" disabled={!tampil.length} onClick={() => cetakLabelQr(tampil.map(qrK), settings.perusahaan).catch(galat)} title="Cetak label QR semua kendaraan yang tampil"><Ikon n="printer" />Cetak QR ({tampil.length})</button>
         <button className="btn sm auto" onClick={() => form(null)}><Ikon n="plus" />Tambah Kendaraan</button></div>
     </div>
     {d && <div className="statgrid kp-stat">{([['car', 'Mobil', d.ringkas.mobil, 'mobil'], ['bike', 'Motor', d.ringkas.motor, 'motor'],
@@ -83,7 +86,7 @@ function TabKendaraan() {
         <div className="tblwrap"><table><thead><tr><th>Kendaraan</th><th>Tahun</th><th>Plat</th><th>Pajak tahunan</th><th>STNK 5 tahunan</th><th /></tr></thead><tbody>
           {tampil.map((k) => (
             <tr key={k.id}>
-              <td><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><Ikon n={k.jenis === 'mobil' ? 'car' : 'bike'} />
+              <td><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>{k.foto ? <img src={k.foto} alt="" className="as-mini" /> : <Ikon n={k.jenis === 'mobil' ? 'car' : 'bike'} />}
                 <div><b>{k.brand} {k.merk}</b><div className="tiny muted">{k.jenis === 'mobil' ? 'Mobil' : 'Motor'}{k.pemegang && ' · dipegang ' + k.pemegang}{k.keterangan && ' · ' + k.keterangan}</div></div></div></td>
               <td>{k.tahun ?? '—'}</td><td><b style={{ letterSpacing: '.04em' }}>{k.plat}</b></td>
               {([['pajak', k.tglPajak, k.sisaHari, 'Sudah bayar', 'Pajak sudah dibayar: maju satu tahun'], ['stnk', k.tglStnk, k.sisaHariStnk, 'Sudah diperpanjang', 'STNK sudah diperpanjang: maju lima tahun']] as const).map(([apa, t, sisa, tombol, judul]) => (
@@ -91,6 +94,7 @@ function TabKendaraan() {
                   {sisa != null && sisa <= 30 && <button className="btn green sm auto" style={{ flex: '0 0 auto', whiteSpace: 'nowrap', padding: '2px 8px' }} onClick={() => bayar(k, apa)} title={judul}><Ikon n="check" />{tombol}</button>}</div></>
                   : <span className="tiny muted">—</span>}</td>))}
               <td style={{ width: 1, whiteSpace: 'nowrap' }}><div className="row" style={{ gap: 4, flexWrap: 'nowrap', justifyContent: 'flex-end' }}>
+                <button className="btn ghost sm auto" onClick={() => bukaSheet(<FotoQrAset a={qrK(k)} selesai={muat} />)} title="Foto & QR"><Ikon n="qr-code" /></button>
                 <button className="btn ghost sm auto" onClick={() => form(k)} aria-label={'Ubah ' + k.plat}><Ikon n="pencil" /></button>
                 <button className="btn ghost sm auto" onClick={() => hapus(k)} aria-label={'Hapus ' + k.plat}><Ikon n="trash-2" /></button></div></td>
             </tr>))}
@@ -134,7 +138,7 @@ function FormKendaraan({ k, jenisAwal, karyawan, selesai }: { k: Kendaraan | nul
 type DataBarang = { barang: AsetBarang[]; jenis: string[]; karyawan: { id: number; nama: string; nik: string; divisi: string }[];
   ringkas: { dipegang: number; pemegang: number; belum: number; bermasalah: number; perJenis: Record<string, number> } };
 function TabAsetKaryawan() {
-  const { galat, bukaSheet, toast, yakin } = useAplikasi();
+  const { galat, bukaSheet, toast, yakin, settings } = useAplikasi();
   const [d, setD] = useState<DataBarang | null>(null);
   const [f, setF] = useState({ cari: '', jenis: '', divisi: '', status: 'dipegang', verif: '' });
   const muat = useCallback(() => { api<DataBarang>('asb_daftar', {}, true).then(setD).catch(galat); }, [galat]);
@@ -153,6 +157,7 @@ function TabAsetKaryawan() {
     && (!f.verif || (f.verif === 'belum' ? !x.diverifikasi : f.verif === 'masalah' ? x.kondisi !== 'baik' : x.diverifikasi))
     && (!k || [x.nama, x.nik, x.jenis, x.tipe, x.nomorSeri, x.keterangan].some((v) => (v ?? '').toLowerCase().includes(k))));
   const belumTampil = tampil.filter((x) => !x.diverifikasi && x.status === 'dipegang');
+  const qrB = (x: AsetBarang): AsetQr => ({ jenis: 'barang', id: x.id, kode: x.kode, foto: x.foto, judul: `${x.jenis} · ${x.tipe}`, sub: x.nomorSeri ? 'SN ' + x.nomorSeri : x.nama ? 'Pemegang: ' + x.nama : '' });
   const ekspor = () => keExcel(tampil.map((x, n) => ({ No: n + 1, Pemegang: x.nama, NIK: x.nik, Divisi: x.divisi, Jenis: x.jenis, 'Merk / Tipe': x.tipe,
     'Nomor Seri / Kode': x.nomorSeri, 'Dipegang Sejak': x.sejak ?? '', Kondisi: LABEL_KONDISI[x.kondisi], Status: x.status === 'dipegang' ? 'Dipegang' : 'Dikembalikan',
     'Tanggal Kembali': x.tglKembali ?? '', Verifikasi: x.diverifikasi ? 'Sudah' : 'Belum', Keterangan: x.keterangan })), 'Aset Karyawan', 'aset-karyawan-' + todayStr()).catch(galat);
@@ -162,6 +167,7 @@ function TabAsetKaryawan() {
         <div className="tiny muted">Karyawan mencatat sendiri aset yang dipegang lewat menu <b>Aset Saya</b>; HC memverifikasi. HC juga bisa mencatat atas nama karyawan.</div></div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button className="btn ghost sm auto" onClick={ekspor} disabled={!tampil.length}><Ikon n="download" />Excel</button>
+        <button className="btn ghost sm auto" disabled={!tampil.length} onClick={() => cetakLabelQr(tampil.map(qrB), settings.perusahaan).catch(galat)} title="Cetak label QR semua aset yang tampil"><Ikon n="printer" />Cetak QR ({tampil.length})</button>
         <button className="btn sm auto" onClick={() => form(null)}><Ikon n="plus" />Tambah Aset</button></div>
     </div>
     <div className="statgrid kp-stat">{([['briefcase', 'Aset dipegang', d.ringkas.dipegang, ''], ['users', 'Karyawan pemegang', d.ringkas.pemegang, ''],
@@ -184,13 +190,14 @@ function TabAsetKaryawan() {
           {tampil.map((x) => (
             <tr key={x.id}>
               <td><b>{x.nama || '—'}</b><div className="tiny muted">{[x.nik, x.divisi].filter(Boolean).join(' · ')}</div></td>
-              <td><b>{x.jenis}</b><div>{x.tipe}</div>{(x.nomorSeri || x.keterangan) && <div className="tiny muted">{[x.nomorSeri && 'SN/Kode ' + x.nomorSeri, x.keterangan].filter(Boolean).join(' · ')}</div>}</td>
+              <td><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>{x.foto && <img src={x.foto} alt="" className="as-mini" />}<div><b>{x.jenis}</b><div>{x.tipe}</div>{(x.nomorSeri || x.keterangan) && <div className="tiny muted">{[x.nomorSeri && 'SN/Kode ' + x.nomorSeri, x.keterangan].filter(Boolean).join(' · ')}</div>}</div></div></td>
               <td style={{ whiteSpace: 'nowrap' }}>{x.sejak ? tglPendekId(x.sejak) : '—'}{x.tglKembali && <div className="tiny muted">kembali {tglPendekId(x.tglKembali)}</div>}</td>
               <td><span className={'badge ' + WARNA_KONDISI[x.kondisi]}>{LABEL_KONDISI[x.kondisi]}</span></td>
               <td>{x.status === 'dikembalikan' ? <span className="badge b-gray">Dikembalikan</span> : x.diverifikasi
                 ? <span className="badge b-green" title={x.verifikasiOleh}><Ikon n="badge-check" />Terverifikasi</span> : <span className="badge b-amber">Belum diverifikasi</span>}</td>
               <td style={{ width: 1, whiteSpace: 'nowrap' }}><div className="row" style={{ gap: 4, flexWrap: 'nowrap', justifyContent: 'flex-end' }}>
                 {!x.diverifikasi && x.status === 'dipegang' && <button className="btn green sm auto" onClick={() => verifikasi([x.id])} title="Verifikasi"><Ikon n="badge-check" /></button>}
+                <button className="btn ghost sm auto" onClick={() => bukaSheet(<FotoQrAset a={qrB(x)} selesai={muat} />)} title="Foto & QR"><Ikon n="qr-code" /></button>
                 <button className="btn ghost sm auto" onClick={() => form(x)} aria-label="Ubah"><Ikon n="pencil" /></button>
                 {x.status === 'dipegang' && <button className="btn ghost sm auto" onClick={() => bukaSheet(<FormKembali a={x} selesai={muat} />)} title="Dikembalikan"><Ikon n="undo-2" /></button>}
                 <button className="btn ghost sm auto" onClick={() => hapus(x)} aria-label="Hapus"><Ikon n="trash-2" /></button></div></td>

@@ -51,7 +51,7 @@ export default function Profil() {
           </label>
           <div style={{ minWidth: 0 }}><h2 style={{ margin: 0 }}>{me.nama}</h2><div className="date">{me.jabatan}{me.dept ? ' · ' + me.dept : ''}</div>
             <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
-              <span className="badge" style={bdg}>{labelRole(me.role)}</span><span className="badge" style={bdg}>NIK {me.nik}</span>
+              <span className="badge" style={bdg}>{labelRole(me.role, me.akses)}</span><span className="badge" style={bdg}>NIK {me.nik}</span>
               {u && <span className="badge" style={bdg}>{masaKerjaTeks(u.masaKerjaBulan)}</span>}</div></div>
         </div>
       </section>

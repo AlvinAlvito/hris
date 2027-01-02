@@ -97,7 +97,7 @@ export default function Karyawan() {
   }, [list]);
   const profil = (id: number) => bukaSheet(<ProfilKaryawan id={id} edit={(u) => form(u)} />, { besar: true });
   const ekspor = () => api<Data[]>('adm_users').then((l) => keExcel(l.map((u) => ({
-    NIK: u.nik, Nama: u.nama, Jabatan: u.jabatan, 'Level Jabatan': labelLevel(u.levelJabatan), Divisi: u.dept, Peran: labelRole(u.role), 'Lokasi Kerja': u.cabangNama || '',
+    NIK: u.nik, Nama: u.nama, Jabatan: u.jabatan, 'Level Jabatan': labelLevel(u.levelJabatan), Divisi: u.dept, Peran: labelRole(u.role, u.akses), 'Lokasi Kerja': u.cabangNama || '',
     'Pola Jam': u.jamMode, 'Shift Bawaan': u.shiftNama || '', 'Target Jam/Hari': u.jamMode === 'fleksibel' && !u.targetMenit ? 'Tanpa target' : u.targetMenit / 60, 'Jam Inti': u.intiMulai ? u.intiMulai + '–' + u.intiSelesai : '',
     'Tanggal Masuk': u.tglMasuk, 'Masa Kerja': masaKerjaTeks(u.masaKerjaBulan), Status: STATUS_KERJA[u.statusKerja] || '', 'Kontrak Selesai': u.kontrakSelesai || '',
     'Hak Cuti': u.cutiAktif ? 'Aktif' : 'Nonaktif', Jatah: u.jatahEfektif, Terpakai: u.terpakai, Sisa: u.sisa, 'Mode Absen': u.lokasiMode,
@@ -161,7 +161,7 @@ export default function Karyawan() {
                 <td>{u.lokasiMode === 'lapangan' ? <span className="badge b-purple">Lapangan {String(u.minJarakKm).replace('.', ',')} km</span>
                   : u.lokasiMode === 'bebas' ? <span className="badge b-gray">Bebas</span> : <span className="badge b-blue">Kantor</span>}</td>
                 <td>{!u.aktif ? <><span className="badge b-red">Nonaktif</span>{u.tglKeluar && <div className="tiny muted">keluar {tglPendek(u.tglKeluar)}{u.alasanKeluar && ` · ${u.alasanKeluar}`}</div>}</>
-                  : <span className="badge b-blue">{labelRole(u.role)}</span>}</td>
+                  : <span className="badge b-blue">{labelRole(u.role, u.akses)}</span>}</td>
                 <td><div className="row" style={{ gap: 6 }}><TombolMasukSebagai u={u} ringkas /><button className="btn sm auto ghost" onClick={() => form(u)}>Edit</button>
                   {u.aktif ? <button className="btn sm auto ghost" title="Nonaktifkan (keluar / resign)" onClick={() => bukaSheet(<NonaktifkanKaryawan u={u} selesai={muat} />)}><Ikon n="user-x" />Nonaktifkan</button>
                     : <button className="btn sm auto ghost" onClick={() => bukaSheet(<AktifkanKaryawan u={u} selesai={muat} />)}><Ikon n="user-check" />Aktifkan</button>}</div></td>
@@ -190,7 +190,7 @@ function ProfilKaryawan({ id, edit }: { id: number; edit: (u: Data) => void }) {
       <label style={{ margin: 0, cursor: 'pointer' }} title="Ganti foto"><Avatar u={u} ukuran={64} />
         <input type="file" accept="image/*" className="hidden" onChange={(e) => gantiFoto(e.target.files?.[0])} /></label>
       <div><h3 style={{ margin: 0 }}>{u.nama}</h3><div className="muted small">{u.nik} · {u.jabatan}{u.dept && ' · ' + u.dept}</div>
-        <div style={{ marginTop: 6 }}><BadgeStatusKerja u={u} /> <span className="badge b-blue">{labelRole(u.role)}</span></div></div>
+        <div style={{ marginTop: 6 }}><BadgeStatusKerja u={u} /> <span className="badge b-blue">{labelRole(u.role, u.akses)}</span></div></div>
     </div>
     <div className="grid-2" style={{ marginTop: 6 }}>
       <div className="card flat">{[kv('Atasan', u.atasanNama || '—'), kv('Lokasi', u.cabangNama || '—'), kv('Masuk', tglPendek(u.tglMasuk)),

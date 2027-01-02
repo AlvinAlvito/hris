@@ -183,7 +183,7 @@ export const aksiAdmin: KumpulanAksi = {
       const lama = await q1('SELECT * FROM users WHERE id=?', [id]);
       if (!lama) gagal('Karyawan tidak ditemukan');
       if (sisaBaru !== null && !cutiAktif({ ...lama, ...data })) gagal('Hak cuti karyawan ini belum aktif, jadi sisa cuti belum bisa diatur');
-      if (lama.role === 'direktur' && role !== 'direktur' && Number(await nilai("SELECT COUNT(*) FROM users WHERE role='direktur'")) < 2)
+      if (lama.role === 'direktur' && role !== 'direktur' && Number(await nilai("SELECT COUNT(*) FROM users WHERE role='direktur' AND akses=''")) < 2)
         gagal('Minimal harus ada satu akun Super Admin');
       if (lm === 'lapangan' && (lama.base_lat === null || Number(lama.base_lat) !== baseLat)) { data.base_set_by = u.nama; data.base_set_at = sekarangSql(); }
       if (pin !== '') data.pin_hash = await bcrypt.hash(pin, 10);
@@ -238,7 +238,7 @@ export const aksiAdmin: KumpulanAksi = {
     if (!t) gagal('Karyawan tidak ditemukan');
     if (t.aktif !== 1) gagal(`${t.nama} sudah nonaktif`);
     if (t.tgl_masuk && tgl < t.tgl_masuk) gagal('Tanggal keluar tidak boleh sebelum tanggal masuk kerja');
-    if (t.role === 'direktur' && Number(await nilai("SELECT COUNT(*) FROM users WHERE role='direktur' AND aktif=1")) < 2) gagal('Minimal harus ada satu akun Super Admin aktif');
+    if (t.role === 'direktur' && Number(await nilai("SELECT COUNT(*) FROM users WHERE role='direktur' AND akses='' AND aktif=1")) < 2) gagal('Minimal harus ada satu akun Super Admin aktif');
     const bawahan = await q('SELECT nama FROM users WHERE atasan_id=? AND aktif=1 ORDER BY nama', [id]);
     if (bawahan.length) gagal(`${t.nama} masih menjadi atasan langsung ${bawahan.length} karyawan (${bawahan.slice(0, 3).map((x) => x.nama).join(', ')}${bawahan.length > 3 ? ', dll' : ''}). Pindahkan dulu atasan mereka lewat Edit karyawan, agar pengajuan mereka tetap sampai ke atasan.`);
     await exec('UPDATE users SET aktif=0, tgl_keluar=?, alasan_keluar=? WHERE id=?', [tgl, alasan, id]);
@@ -261,7 +261,7 @@ export const aksiAdmin: KumpulanAksi = {
     if (id === u.id) gagal('Tidak dapat menghapus akun sendiri');
     const t = await q1('SELECT * FROM users WHERE id=?', [id]);
     if (!t) gagal('Karyawan tidak ditemukan');
-    if (t.role === 'direktur' && Number(await nilai("SELECT COUNT(*) FROM users WHERE role='direktur'")) < 2) gagal('Minimal harus ada satu akun Super Admin');
+    if (t.role === 'direktur' && Number(await nilai("SELECT COUNT(*) FROM users WHERE role='direktur' AND akses=''")) < 2) gagal('Minimal harus ada satu akun Super Admin');
     // bawahan yang ditinggal tanpa atasan membuat pengajuannya tidak sampai ke Supervisor
     const bawahan = await q('SELECT nama FROM users WHERE atasan_id=? AND aktif=1 ORDER BY nama', [id]);
     if (bawahan.length) gagal(`${t.nama} masih menjadi atasan langsung ${bawahan.length} karyawan (${bawahan.slice(0, 3).map((x) => x.nama).join(', ')}${bawahan.length > 3 ? ', dll' : ''}). Pindahkan dulu atasan mereka di menu Karyawan.`);

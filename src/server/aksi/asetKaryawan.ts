@@ -8,6 +8,7 @@ import { gagal, i, s } from '@/lib/http';
 import { isAdminUp, labelPenyetuju, logAksi, need } from '@/lib/aturan';
 import { POLA_TGL, tglWIB } from '@/lib/waktu';
 import type { KumpulanAksi } from '../daftar';
+import { isiKodeAset, urlFotoAset } from './asetFoto';
 
 export const JENIS_ASET = ['Laptop', 'Komputer (PC)', 'Monitor', 'HP / Tablet', 'Printer / Scanner', 'Kamera', 'Proyektor', 'Perangkat jaringan',
   'Aksesoris (mouse, keyboard, headset)', 'Furnitur', 'Kunci / kartu akses', 'Lainnya'];
@@ -15,7 +16,7 @@ const KONDISI = ['baik', 'perlu_perbaikan', 'rusak'];
 
 const barisAset = (x: Baris) => ({ id: x.id, userId: x.user_id, nama: x.nama ?? '', nik: x.nik ?? '', divisi: x.dept ?? '', jenis: x.jenis, tipe: x.tipe,
   nomorSeri: x.nomor_seri, sejak: x.sejak, kondisi: x.kondisi, keterangan: x.keterangan, status: x.status, tglKembali: x.tgl_kembali,
-  diverifikasi: !!x.diverifikasi, verifikasiOleh: x.verifikasi_oleh, verifikasiAt: x.verifikasi_at, dibuatNama: x.dibuat_nama, diubah: x.updated_at });
+  diverifikasi: !!x.diverifikasi, verifikasiOleh: x.verifikasi_oleh, verifikasiAt: x.verifikasi_at, dibuatNama: x.dibuat_nama, diubah: x.updated_at, foto: urlFotoAset(x.foto), kode: x.kode ?? '' });
 const SQL_ASET = 'SELECT a.*, u.nama, u.nik, u.dept FROM aset_barang a LEFT JOIN users u ON u.id=a.user_id';
 
 /* periksa isian form aset (dipakai karyawan & HC) */
@@ -102,6 +103,7 @@ export const aksiAsetKaryawan: KumpulanAksi = {
   /* ================= HC / Super Admin ================= */
   async asb_daftar() {
     await need(['admin']);
+    await isiKodeAset();
     const l = (await q(SQL_ASET + " ORDER BY a.status='dikembalikan', a.diverifikasi, u.nama, a.jenis, a.id DESC")).map(barisAset);
     const aktif = l.filter((x) => x.status === 'dipegang');
     const karyawan = await q("SELECT id, nama, nik, dept FROM users WHERE aktif=1 AND role<>'direktur' ORDER BY nama");

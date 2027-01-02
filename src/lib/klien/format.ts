@@ -51,6 +51,7 @@ export function teksStatus(s?: string) {
     .replace('Ditolak Kepala Toko', 'Ditolak').replace('Menunggu Rekomendasi', 'Menunggu').replace('Menunggu HR', 'Menunggu Persetujuan')
     .replace('Ditolak HR', 'Ditolak');
 }
-export function labelRole(r: string) {
+export function labelRole(r: string, akses?: string) {
+  if (akses === 'aset') return 'GA (khusus Aset)';
   return ({ direktur: 'Super Admin', admin: 'HC', finance: 'Finance', atasan: 'Supervisor' } as Record<string, string>)[r] || 'Staff';
 }

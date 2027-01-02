@@ -8,7 +8,7 @@ import { todayStr } from '@/lib/klien/format';
 
 export type AsetBarang = { id: number; userId: number | null; nama: string; nik: string; divisi: string; jenis: string; tipe: string; nomorSeri: string; sejak: string | null;
   kondisi: 'baik' | 'perlu_perbaikan' | 'rusak'; keterangan: string; status: 'dipegang' | 'dikembalikan'; tglKembali: string | null; diverifikasi: boolean;
-  verifikasiOleh: string; verifikasiAt: string | null; dibuatNama: string; diubah: string };
+  verifikasiOleh: string; verifikasiAt: string | null; dibuatNama: string; diubah: string; foto: string; kode: string };
 export const LABEL_KONDISI: Record<string, string> = { baik: 'Baik', perlu_perbaikan: 'Perlu perbaikan', rusak: 'Rusak' };
 export const WARNA_KONDISI: Record<string, string> = { baik: 'b-green', perlu_perbaikan: 'b-amber', rusak: 'b-red' };
 
