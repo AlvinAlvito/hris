@@ -9,9 +9,12 @@ import { jamKerjaTeks, jamStr, tglIndo, todayStr } from '@/lib/klien/format';
 export type JenisPeriode = 'hari' | 'minggu' | 'bulan';
 export type Periode = { jenis: JenisPeriode; dari: string; sampai: string; label: string; sebelum: string; sesudah: string };
 export type Kategori = { id: number; nama: string; divisi?: string };
+export type ProyekPilih = { id: number; nama: string; ikon: string };
+export const NAMA_HARIAN = 'Kerjaan Harian';
 export type Komentar = { id: number; oleh: string; isi: string; waktu: string };
 export type Log = { id: number; tanggal: string; kategoriId: number | null; kategori: string; uraian: string; jamMulai: string; jamSelesai: string; durasi: number;
-  status: string; statusLabel: string; keterangan: string; tautan: string; komentar: Komentar[] };
+  status: string; statusLabel: string; keterangan: string; tautan: string; komentar: Komentar[];
+  proyekId: number; proyek: string; proyekIkon: string; prioritas: string; prioritasLabel: string; tenggat: string | null; dariAtasan: string };
 export type Ringkas = { menit: number; kapasitas: number; hariKerja: number; utilisasi: number | null; status: string; statusLabel: string; jumlah: number;
   selesai: number; tertunda: number; hariTerisi: number };
 
@@ -54,10 +57,12 @@ export function MeterUtilisasi({ r, batas, ringkas }: { r: Ringkas; batas: { baw
 /* ---------- form catat / ubah pekerjaan ---------- */
 const DURASI_CEPAT = [15, 30, 60, 90, 120, 180, 240];
 const KUNCI_TIMER = 'posi.timer.kerja';
-export function FormLog({ kategori, awal, hariIni, selesai, batal }: { kategori: Kategori[]; awal?: Partial<Log> & { tanggal?: string }; hariIni: string; selesai: () => void; batal?: () => void }) {
+export function FormLog({ kategori, proyek = [], awal, hariIni, selesai, batal }: { kategori: Kategori[]; proyek?: ProyekPilih[]; awal?: Partial<Log> & { tanggal?: string }; hariIni: string; selesai: () => void; batal?: () => void }) {
   const { toast, galat } = useAplikasi();
   const kosong = { tanggal: awal?.tanggal ?? hariIni, kategoriId: awal?.kategoriId ?? 0, uraian: awal?.uraian ?? '', jamMulai: awal?.jamMulai ?? '', jamSelesai: awal?.jamSelesai ?? '',
-    durasi: awal?.durasi ?? 0, status: awal?.status ?? 'selesai', keterangan: awal?.keterangan ?? '', tautan: awal?.tautan ?? '' };
+    durasi: awal?.durasi ?? 0, status: awal?.status ?? 'selesai', keterangan: awal?.keterangan ?? '', tautan: awal?.tautan ?? '', proyekId: awal?.proyekId ?? 0 };
+  // proyek lama (mis. sudah selesai) tetap tampil sebagai pilihan saat mengubah catatan
+  const daftarProyek = awal?.proyekId && !proyek.some((p) => p.id === awal.proyekId) ? [...proyek, { id: awal.proyekId, nama: awal.proyek ?? 'Proyek', ikon: awal.proyekIkon ?? '' }] : proyek;
   const [v, setV] = useState(kosong);
   const [pakaiJam, setPakaiJam] = useState(!!(awal?.jamMulai && awal?.jamSelesai));
   const [lain, setLain] = useState(!!(awal?.keterangan || awal?.tautan));
@@ -77,12 +82,16 @@ export function FormLog({ kategori, awal, hariIni, selesai, batal }: { kategori:
     try {
       const r = await api<{ pesan: string }>('log_simpan', { ...v, id: awal?.id ?? 0, durasi, jamMulai: pakaiJam ? v.jamMulai : '', jamSelesai: pakaiJam ? v.jamSelesai : '' });
       toast(r.pesan);
-      if (!awal?.id) setV({ ...kosong, tanggal: v.tanggal, kategoriId: v.kategoriId, status: v.status, uraian: '', durasi: 0, jamMulai: '', jamSelesai: '', keterangan: '', tautan: '' });
+      if (!awal?.id) setV({ ...kosong, tanggal: v.tanggal, kategoriId: v.kategoriId, status: v.status, proyekId: v.proyekId, uraian: '', durasi: 0, jamMulai: '', jamSelesai: '', keterangan: '', tautan: '' });
       selesai();
     } catch (e) { galat(e); } finally { setKirim(false); }
   };
   return (
     <div className="lk-form">
+      <label style={{ marginTop: 0 }}>Proyek</label>
+      <select value={v.proyekId} onChange={(e) => set('proyekId', +e.target.value)} aria-label="Proyek">
+        <option value={0}>🗂️ {NAMA_HARIAN}</option>{daftarProyek.map((p) => <option key={p.id} value={p.id}>{p.ikon ? p.ikon + ' ' : '📁 '}{p.nama}</option>)}</select>
+      {!proyek.length && <div className="tiny muted lk-proyek-ket">Belum ada proyek dari atasan Anda, jadi pekerjaan masuk ke <b>{NAMA_HARIAN}</b>.</div>}
       <div className="row">
         <div><label style={{ marginTop: 0 }}>Tanggal</label><input type="date" value={v.tanggal} max={v.status === 'rencana' ? undefined : hariIni} onChange={(e) => set('tanggal', e.target.value)} /></div>
         <div><label style={{ marginTop: 0 }}>Kategori *</label><select value={v.kategoriId} onChange={(e) => set('kategoriId', +e.target.value)}>
@@ -120,15 +129,15 @@ export function FormLog({ kategori, awal, hariIni, selesai, batal }: { kategori:
 }
 
 /* ---------- daftar pekerjaan dikelompokkan per hari ---------- */
-export function DaftarLog({ log, kapasitasHarian, pemilik, kategori, hariIni, segarkan, bolehKomentar }: {
-  log: Log[]; kapasitasHarian: Record<string, number>; pemilik: boolean; kategori?: Kategori[]; hariIni: string; segarkan: () => void; bolehKomentar?: boolean;
+export function DaftarLog({ log, kapasitasHarian, pemilik, kategori, proyek, hariIni, segarkan, bolehKomentar }: {
+  log: Log[]; kapasitasHarian: Record<string, number>; pemilik: boolean; kategori?: Kategori[]; proyek?: ProyekPilih[]; hariIni: string; segarkan: () => void; bolehKomentar?: boolean;
 }) {
   const { toast, galat, yakin, tanya, bukaSheet, tutupSheet } = useAplikasi();
   const hari = [...new Set(log.map((x) => x.tanggal))];
   if (!log.length) return <div className="empty"><Ikon n="list-checks" />Belum ada catatan pekerjaan pada periode ini.</div>;
   const ubahStatus = (x: Log, st: string) => api<{ pesan: string }>('log_status', { id: x.id, status: st }).then((r) => { toast(r.pesan); segarkan(); }).catch(galat);
   const hapus = async (x: Log) => { if (await yakin('Hapus catatan ini?', x.uraian, { ya: 'Hapus' })) api<{ pesan: string }>('log_hapus', { id: x.id }).then((r) => { toast(r.pesan); segarkan(); }).catch(galat); };
-  const ubah = (x: Log) => bukaSheet(<><h3><Ikon n="pencil" />Ubah Catatan</h3><FormLog kategori={kategori ?? []} awal={x} hariIni={hariIni} selesai={() => { tutupSheet(); segarkan(); }} batal={tutupSheet} /></>);
+  const ubah = (x: Log) => bukaSheet(<><h3><Ikon n="pencil" />Ubah Catatan</h3><FormLog kategori={kategori ?? []} proyek={proyek} awal={x} hariIni={hariIni} selesai={() => { tutupSheet(); segarkan(); }} batal={tutupSheet} /></>);
   const komentar = async (x: Log) => {
     const isi = await tanya('Komentar untuk pekerjaan ini:', '', { judul: x.uraian.slice(0, 60), panjang: true, wajib: true });
     if (isi) api<{ pesan: string }>('log_komentar', { id: x.id, isi }).then((r) => { toast(r.pesan); segarkan(); }).catch(galat);
@@ -145,6 +154,11 @@ export function DaftarLog({ log, kapasitasHarian, pemilik, kategori, hariIni, se
               <span className="tiny muted">{x.jamMulai && x.jamSelesai ? `${x.jamMulai}–${x.jamSelesai} · ` : ''}{jam(x.durasi)}</span>
             </div>
             <div className="lk-uraian">{x.uraian}</div>
+            {(x.proyek || x.prioritas || x.tenggat || x.dariAtasan) && <div className="lk-prop">
+              <span className="lk-proyek">{x.proyekIkon || (x.proyekId ? '📁' : '🗂️')} {x.proyek || NAMA_HARIAN}</span>
+              {x.prioritas && <span className={'lk-prio p-' + x.prioritas}>{x.prioritasLabel}</span>}
+              {x.tenggat && <span className="tiny muted"><Ikon n="calendar-clock" />Tenggat {x.tenggat.slice(8, 10)}/{x.tenggat.slice(5, 7)}</span>}
+              {x.dariAtasan && <span className="tiny muted">Tugas dari {x.dariAtasan}</span>}</div>}
             {(x.keterangan || x.tautan) && <div className="tiny muted lk-ket">{x.keterangan}{x.tautan && <a href={x.tautan} target="_blank" rel="noreferrer noopener"><Ikon n="external-link" />tautan</a>}</div>}
             {x.komentar.map((k) => <div key={k.id} className="lk-komentar"><Ikon n="message-circle" /><div><b>{k.oleh}</b><span>{k.isi}</span></div></div>)}
             <div className="lk-item-bawah">

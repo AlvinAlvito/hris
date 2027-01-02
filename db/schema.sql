@@ -1012,10 +1012,32 @@ CREATE TABLE IF NOT EXISTS log_kerja (
   status        ENUM('rencana','proses','selesai','tertunda') NOT NULL DEFAULT 'selesai',
   keterangan    VARCHAR(500) NOT NULL DEFAULT '',
   tautan        VARCHAR(1000) NOT NULL DEFAULT '',
+  proyek_id     INT NULL,                             -- proyek dari atasan; NULL = "Kerjaan Harian"
+  prioritas     ENUM('','rendah','sedang','tinggi') NOT NULL DEFAULT '',
+  tenggat       DATE NULL,                            -- batas waktu (diisi atasan saat memberi tugas, opsional)
+  dibuat_oleh   INT NULL,                             -- atasan yang memberi tugas (NULL = dicatat sendiri)
   created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  INDEX (user_id, tanggal), INDEX (tanggal),
+  INDEX (user_id, tanggal), INDEX (tanggal), INDEX (proyek_id),
   CONSTRAINT fk_logkerja_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- proyek (dibuat Supervisor / HC / Super Admin); to-do bawahannya diarahkan ke proyek ini.
+-- Bawahan hanya bisa memilih proyek milik atasannya (berjenjang) atau proyek "untuk semua" (dibuat HC / Super Admin).
+CREATE TABLE IF NOT EXISTS proyek (
+  id           INT AUTO_INCREMENT PRIMARY KEY,
+  nama         VARCHAR(150) NOT NULL,
+  ikon         VARCHAR(16)  NOT NULL DEFAULT '',      -- emoji
+  status       ENUM('backlog','rencana','berjalan','ditunda','selesai','batal') NOT NULL DEFAULT 'berjalan',
+  prioritas    ENUM('','rendah','sedang','tinggi') NOT NULL DEFAULT '',
+  pemilik_id   INT NOT NULL,
+  untuk_semua  TINYINT(1) NOT NULL DEFAULT 0,
+  tgl_mulai    DATE NULL,
+  tgl_selesai  DATE NULL,
+  ringkasan    VARCHAR(1000) NOT NULL DEFAULT '',
+  created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX (pemilik_id), INDEX (status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- komentar atasan / HC pada satu catatan pekerjaan

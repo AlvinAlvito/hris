@@ -14,7 +14,7 @@ import { Ikon } from './Ikon';
 /* kata kunci tambahan agar menu mudah dicari dengan istilah sehari-hari */
 const KATA_MENU: Record<string, string> = {
   beranda: 'home clock in absen masuk pulang', ajuan: 'izin cuti lembur sakit wfh dinas dlk lupa absen pulang awal terlambat koreksi',
-  slip: 'gaji payslip', riwayat: 'absen kehadiran presensi', kerjaku: 'todo to-do log pekerjaan tugas', kpiku: 'kinerja penilaian',
+  slip: 'gaji payslip', riwayat: 'absen kehadiran presensi', kerjaku: 'todo to-do log pekerjaan tugas', proyekku: 'proyek project notion board kanban tugas task', proyek: 'proyek project notion board kanban tugas task tim', kpiku: 'kinerja penilaian',
   asetku: 'laptop hp inventaris barang', dash: 'ringkasan statistik', ai: 'asisten tanya chat', inbox: 'approval setujui tolak pengajuan',
   abs: 'absensi kehadiran presensi telat koreksi', cut: 'cuti saldo', kpi: 'kinerja penilaian kbi insentif', beban: 'workload utilisasi log',
   kar: 'pegawai staff kontrak data karyawan', org: 'bagan atasan bawahan jabatan unit divisi', rek: 'lowongan loker pelamar kandidat cv flyer',

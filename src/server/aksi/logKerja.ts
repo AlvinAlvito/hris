@@ -7,6 +7,7 @@ import { beriTahu } from '@/lib/notifikasi';
 import { setSetting } from '@/lib/pengaturan';
 import { cekTanggalLog, kapasitas, LABEL_BEBAN, LABEL_STATUS_LOG, pengaturanLog, periode, ringkasBeban, STATUS_LOG } from '@/lib/logKerja';
 import { POLA_JAM, POLA_TGL, tglWIB } from '@/lib/waktu';
+import { cekProyek, LABEL_PRIORITAS, NAMA_HARIAN, namaProyek, proyekPilihan } from '@/lib/proyek';
 import type { KumpulanAksi } from '../daftar';
 
 const KATEGORI_AWAL = ['Koordinasi', 'Administrasi', 'Rapat', 'Event / Lapangan', 'Produksi & Pengiriman', 'Laporan', 'Pengembangan / Belajar', 'Lainnya'];
@@ -20,16 +21,26 @@ async function kategoriUntuk(dept?: string) {
   return l.filter((k) => !k.divisi || dept === undefined || String(k.divisi).toLowerCase() === String(dept ?? '').toLowerCase())
     .map((k) => ({ id: k.id, nama: k.nama, divisi: k.divisi }));
 }
-function logRow(r: Baris, komentar: Baris[] = []) {
+type Nama = { proyek: Map<number, { nama: string; ikon: string }>; orang: Map<number, string> };
+export function logRow(r: Baris, komentar: Baris[] = [], nama?: Nama) {
+  const pr = r.proyek_id ? nama?.proyek.get(r.proyek_id) : undefined;
   return { id: r.id, tanggal: r.tanggal, kategoriId: r.kategori_id, kategori: r.kategori_nama, uraian: r.uraian, jamMulai: r.jam_mulai ? String(r.jam_mulai).slice(0, 5) : '',
     jamSelesai: r.jam_selesai ? String(r.jam_selesai).slice(0, 5) : '', durasi: Number(r.durasi_menit), status: r.status, statusLabel: LABEL_STATUS_LOG[r.status],
     keterangan: r.keterangan, tautan: r.tautan,
+    proyekId: r.proyek_id ?? 0, proyek: pr?.nama ?? NAMA_HARIAN, proyekIkon: pr?.ikon ?? '', prioritas: r.prioritas ?? '', prioritasLabel: LABEL_PRIORITAS[r.prioritas ?? ''] ?? '',
+    tenggat: r.tenggat ?? null, dariAtasan: r.dibuat_oleh && r.dibuat_oleh !== r.user_id ? nama?.orang.get(r.dibuat_oleh) ?? 'Atasan' : '',
     komentar: komentar.filter((k) => k.log_id === r.id).map((k) => ({ id: k.id, oleh: k.oleh_nama, isi: k.isi, waktu: k.created_at })) };
+}
+export async function namaUntukLog(l: Baris[]): Promise<Nama> {
+  const oleh = [...new Set(l.map((x) => x.dibuat_oleh).filter(Boolean))] as number[];
+  return { proyek: await namaProyek(l.map((x) => x.proyek_id)),
+    orang: new Map(oleh.length ? (await q(`SELECT id, nama FROM users WHERE id IN (${inList(oleh)})`)).map((x) => [x.id as number, x.nama as string]) : []) };
 }
 async function logDenganKomentar(sql: string, p: unknown[]) {
   const l = await q(sql, p);
+  const nama = await namaUntukLog(l);
   const kom = l.length ? await q(`SELECT * FROM log_komentar WHERE log_id IN (${inList(l.map((x) => x.id))}) ORDER BY id`) : [];
-  return l.map((r) => logRow(r, kom));
+  return l.map((r) => logRow(r, kom, nama));
 }
 /* ringkasan durasi per kategori */
 async function perKategori(ids: number[], dari: string, sampai: string) {
@@ -55,7 +66,7 @@ export const aksiLogKerja: KumpulanAksi = {
     const kap = (await kapasitas([u], p.dari, p.sampai))[u.id];
     const log = await logDenganKomentar('SELECT * FROM log_kerja WHERE user_id=? AND tanggal BETWEEN ? AND ? ORDER BY tanggal DESC, jam_mulai IS NULL, jam_mulai DESC, id DESC', [u.id, p.dari, p.sampai]);
     return { periode: p, ringkas: { ...r, statusLabel: LABEL_BEBAN[r.status] }, kapasitasHarian: kap?.perHari ?? {}, log, kategori: await kategoriUntuk(u.dept),
-      batas: { bawah: set.bawah, atas: set.atas }, hariIni: tglWIB(), perKategori: await perKategori([u.id], p.dari, p.sampai) };
+      batas: { bawah: set.bawah, atas: set.atas }, hariIni: tglWIB(), perKategori: await perKategori([u.id], p.dari, p.sampai), proyek: await proyekPilihan(u) };
   },
 
   async log_simpan(m) {
@@ -64,7 +75,8 @@ export const aksiLogKerja: KumpulanAksi = {
     const id = i(m, 'id');
     const lama = id ? await q1('SELECT * FROM log_kerja WHERE id=?', [id]) : null;
     if (id && (!lama || lama.user_id !== u.id)) gagal('Catatan tidak ditemukan', 404);
-    if (lama) cekTanggalLog(lama.tanggal, 'proses');   // catatan lama di luar batas waktu tidak bisa diubah
+    // catatan lama di luar batas waktu tidak bisa diubah (kecuali tugas dari atasan yang belum dikerjakan)
+    if (lama && !(lama.dibuat_oleh && lama.status === 'rencana')) cekTanggalLog(lama.tanggal, 'proses');
     const tanggal = s(m, 'tanggal'), status = s(m, 'status', 'selesai');
     if (!(STATUS_LOG as readonly string[]).includes(status)) gagal('Status tidak sah');
     cekTanggalLog(tanggal, status);
@@ -82,7 +94,8 @@ export const aksiLogKerja: KumpulanAksi = {
     const tautan = s(m, 'tautan');
     if (tautan && (!/^https?:\/\/\S+$/i.test(tautan) || tautan.length > 1000)) gagal('Tautan harus diawali http:// atau https://');
     const data = { tanggal, kategori_id: kat.id, kategori_nama: kat.nama, uraian: uraian.slice(0, 500), jam_mulai: jamA ? jamA + ':00' : null, jam_selesai: jamB ? jamB + ':00' : null,
-      durasi_menit: durasi, status, keterangan: s(m, 'keterangan').slice(0, 500), tautan };
+      durasi_menit: durasi, status, keterangan: s(m, 'keterangan').slice(0, 500), tautan,
+      proyek_id: m.proyekId === undefined && lama ? lama.proyek_id : await cekProyek(u, i(m, 'proyekId'), lama?.proyek_id) };
     if (id) {
       await exec(`UPDATE log_kerja SET ${Object.keys(data).map((k) => `${k}=:${k}`).join(',')} WHERE id=:__id`, { ...data, __id: id });
       return { pesan: 'Catatan pekerjaan diperbarui', id };
@@ -124,7 +137,7 @@ export const aksiLogKerja: KumpulanAksi = {
     const l = await q('SELECT * FROM log_kerja WHERE user_id=? AND tanggal=? ORDER BY id LIMIT 50', [u.id, dari]);
     if (!l.length) gagal('Tidak ada pekerjaan pada tanggal tersebut');
     for (const x of l) await sisipkan('log_kerja', { user_id: u.id, tanggal: ke, kategori_id: x.kategori_id, kategori_nama: x.kategori_nama, uraian: x.uraian,
-      jam_mulai: x.jam_mulai, jam_selesai: x.jam_selesai, durasi_menit: x.durasi_menit, status: 'rencana' });
+      jam_mulai: x.jam_mulai, jam_selesai: x.jam_selesai, durasi_menit: x.durasi_menit, status: 'rencana', proyek_id: x.proyek_id ?? null, prioritas: x.prioritas ?? '' });
     return { pesan: `${l.length} pekerjaan dari ${dari} disalin sebagai Rencana. Ubah statusnya saat dikerjakan.` };
   },
 
@@ -197,9 +210,9 @@ export const aksiLogKerja: KumpulanAksi = {
     const u = await need();
     const tim = await cakupanTim(u);
     const p = bacaPeriode(m);
-    const l = await q(`SELECT l.*, us.nama, us.nik, us.dept FROM log_kerja l JOIN users us ON us.id=l.user_id WHERE l.tanggal BETWEEN ? AND ?${tim === null ? '' : ` AND l.user_id IN (${inList(tim)})`}
+    const l = await q(`SELECT l.*, us.nama, us.nik, us.dept, pr.nama proyek_nama FROM log_kerja l JOIN users us ON us.id=l.user_id LEFT JOIN proyek pr ON pr.id=l.proyek_id WHERE l.tanggal BETWEEN ? AND ?${tim === null ? '' : ` AND l.user_id IN (${inList(tim)})`}
       ORDER BY us.nama, l.tanggal, l.jam_mulai`, [p.dari, p.sampai]);
-    return l.map((x) => ({ Tanggal: x.tanggal, NIK: x.nik, Nama: x.nama, Divisi: x.dept, Kategori: x.kategori_nama, Uraian: x.uraian,
+    return l.map((x) => ({ Tanggal: x.tanggal, NIK: x.nik, Nama: x.nama, Divisi: x.dept, Proyek: x.proyek_nama ?? NAMA_HARIAN, Kategori: x.kategori_nama, Uraian: x.uraian,
       'Jam Mulai': x.jam_mulai ? String(x.jam_mulai).slice(0, 5) : '', 'Jam Selesai': x.jam_selesai ? String(x.jam_selesai).slice(0, 5) : '',
       'Durasi (jam)': Math.round((Number(x.durasi_menit) / 60) * 100) / 100, Status: LABEL_STATUS_LOG[x.status], Keterangan: x.keterangan }));
   },

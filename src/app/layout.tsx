@@ -4,6 +4,7 @@ import './rekrutmen.css';
 import './kpi.css';
 import './logkerja.css';
 import './flyer.css';
+import './proyek.css';
 
 export const metadata: Metadata = {
   title: 'HRIS POSI',

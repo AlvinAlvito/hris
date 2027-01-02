@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAplikasi } from '@/components/Aplikasi';
 import { Ikon } from '@/components/Ikon';
-import { DaftarLog, FormLog, MeterUtilisasi, PerKategori, PilihPeriode, jam, type Kategori, type JenisPeriode, type Log, type Periode, type Ringkas } from '@/components/LogKerja';
+import Link from 'next/link';
+import { DaftarLog, FormLog, MeterUtilisasi, PerKategori, PilihPeriode, jam, type Kategori, type JenisPeriode, type Log, type Periode, type ProyekPilih, type Ringkas } from '@/components/LogKerja';
 import { api } from '@/lib/klien/api';
 
 type Data = { periode: Periode; ringkas: Ringkas; kapasitasHarian: Record<string, number>; log: Log[]; kategori: Kategori[]; batas: { bawah: number; atas: number };
-  hariIni: string; perKategori: { kategori: string; menit: number; jumlah: number }[] };
+  hariIni: string; perKategori: { kategori: string; menit: number; jumlah: number }[]; proyek?: ProyekPilih[] };
 
 export default function PekerjaanSaya() {
   const { galat, toast } = useAplikasi();
@@ -27,11 +28,12 @@ export default function PekerjaanSaya() {
       {!d || !r ? <div className="card"><div className="skel" style={{ height: 260 }} /></div> : (<div className="grid-2 lk-grid">
         <div>
           <div className="card"><h3><Ikon n="plus" />Catat Pekerjaan</h3>
-            <FormLog key={d.periode.dari} kategori={d.kategori} hariIni={d.hariIni} selesai={muat} />
+            <FormLog key={d.periode.dari} kategori={d.kategori} proyek={d.proyek ?? []} hariIni={d.hariIni} selesai={muat} />
             <button type="button" className="btn ghost sm auto lk-salin" onClick={salin}><Ikon n="copy" />Salin pekerjaan hari terakhir sebagai rencana</button>
           </div>
-          <div className="card"><h3><Ikon n="list-checks" />Catatan Pekerjaan <span className="m">· {d.log.length}</span></h3>
-            <DaftarLog log={d.log} kapasitasHarian={d.kapasitasHarian} pemilik kategori={d.kategori} hariIni={d.hariIni} segarkan={muat} /></div>
+          <div className="card"><h3><Ikon n="list-checks" />Catatan Pekerjaan <span className="m">· {d.log.length}</span>
+              <Link href="/proyek" className="btn ghost sm auto lk-ke-proyek"><Ikon n="kanban" />Tampilan Proyek</Link></h3>
+            <DaftarLog log={d.log} kapasitasHarian={d.kapasitasHarian} pemilik kategori={d.kategori} proyek={d.proyek ?? []} hariIni={d.hariIni} segarkan={muat} /></div>
         </div>
         <div>
           <div className="card"><h3><Ikon n="chart-pie" />Beban Kerja Saya</h3>
