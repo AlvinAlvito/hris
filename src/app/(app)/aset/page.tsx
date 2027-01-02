@@ -7,7 +7,7 @@ import { Ikon } from '@/components/Ikon';
 import { api } from '@/lib/klien/api';
 import { keExcel } from '@/lib/klien/excel';
 import { tglIndo, todayStr } from '@/lib/klien/format';
-import { cetakLabelQr, FotoQrAset, type AsetQr } from '@/components/AsetFotoQr';
+import { cetakLabelQr, FotoQrAset, InputFotoAset, unggahFotoAset, type AsetQr } from '@/components/AsetFotoQr';
 import { FormAset, FormKembali, LABEL_KONDISI, WARNA_KONDISI, type AsetBarang } from '@/components/FormAset';
 
 type Kendaraan = { id: number; jenis: 'motor' | 'mobil'; brand: string; merk: string; tahun: number | null; plat: string; tglPajak: string | null; sisaHari: number | null;
@@ -86,15 +86,17 @@ function TabKendaraan() {
         <div className="tblwrap"><table><thead><tr><th>Kendaraan</th><th>Tahun</th><th>Plat</th><th>Pajak tahunan</th><th>STNK 5 tahunan</th><th /></tr></thead><tbody>
           {tampil.map((k) => (
             <tr key={k.id}>
-              <td><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>{k.foto ? <img src={k.foto} alt="" className="as-mini" /> : <Ikon n={k.jenis === 'mobil' ? 'car' : 'bike'} />}
-                <div><b>{k.brand} {k.merk}</b><div className="tiny muted">{k.jenis === 'mobil' ? 'Mobil' : 'Motor'}{k.pemegang && ' · dipegang ' + k.pemegang}{k.keterangan && ' · ' + k.keterangan}</div></div></div></td>
+              <td><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><button type="button" className="as-mini-btn" onClick={() => bukaSheet(<FotoQrAset a={qrK(k)} selesai={muat} />)} title={k.foto ? 'Lihat foto & QR' : 'Belum ada foto, klik untuk mengunggah'}>
+                  {k.foto ? <img src={k.foto} alt="" className="as-mini" /> : <span className="as-mini kosong"><Ikon n="camera" /></span>}</button>
+                <div><b>{k.brand} {k.merk}</b><div className="tiny muted">{k.jenis === 'mobil' ? 'Mobil' : 'Motor'}{k.pemegang && ' · dipegang ' + k.pemegang}{k.keterangan && ' · ' + k.keterangan}</div>
+                  <button type="button" className="as-fqr-hp" onClick={() => bukaSheet(<FotoQrAset a={qrK(k)} selesai={muat} />)}><Ikon n="qr-code" />Foto &amp; QR</button></div></div></td>
               <td>{k.tahun ?? '—'}</td><td><b style={{ letterSpacing: '.04em' }}>{k.plat}</b></td>
               {([['pajak', k.tglPajak, k.sisaHari, 'Sudah bayar', 'Pajak sudah dibayar: maju satu tahun'], ['stnk', k.tglStnk, k.sisaHariStnk, 'Sudah diperpanjang', 'STNK sudah diperpanjang: maju lima tahun']] as const).map(([apa, t, sisa, tombol, judul]) => (
                 <td key={apa} style={{ whiteSpace: 'nowrap' }}>{t ? <>{tglPendekId(t)}<div style={{ display: 'flex', gap: 4, alignItems: 'center', marginTop: 4 }}><StatusTempo sisa={sisa} />
                   {sisa != null && sisa <= 30 && <button className="btn green sm auto" style={{ flex: '0 0 auto', whiteSpace: 'nowrap', padding: '2px 8px' }} onClick={() => bayar(k, apa)} title={judul}><Ikon n="check" />{tombol}</button>}</div></>
                   : <span className="tiny muted">—</span>}</td>))}
               <td style={{ width: 1, whiteSpace: 'nowrap' }}><div className="row" style={{ gap: 4, flexWrap: 'nowrap', justifyContent: 'flex-end' }}>
-                <button className="btn ghost sm auto" onClick={() => bukaSheet(<FotoQrAset a={qrK(k)} selesai={muat} />)} title="Foto & QR"><Ikon n="qr-code" /></button>
+                <button className="btn soft sm auto as-fqr" onClick={() => bukaSheet(<FotoQrAset a={qrK(k)} selesai={muat} />)} title="Unggah foto & cetak label QR"><Ikon n="qr-code" />Foto &amp; QR</button>
                 <button className="btn ghost sm auto" onClick={() => form(k)} aria-label={'Ubah ' + k.plat}><Ikon n="pencil" /></button>
                 <button className="btn ghost sm auto" onClick={() => hapus(k)} aria-label={'Hapus ' + k.plat}><Ikon n="trash-2" /></button></div></td>
             </tr>))}
@@ -107,12 +109,17 @@ function FormKendaraan({ k, jenisAwal, karyawan, selesai }: { k: Kendaraan | nul
   const { tutupSheet, toast, galat } = useAplikasi();
   const [v, setV] = useState({ jenis: k?.jenis ?? jenisAwal ?? '', brand: k?.brand ?? '', merk: k?.merk ?? '', tahun: k?.tahun ? String(k.tahun) : '', plat: k?.plat ?? '',
     tglPajak: k?.tglPajak ?? '', tglStnk: k?.tglStnk ?? '', keterangan: k?.keterangan ?? '', pemegangId: k?.pemegangId ? String(k.pemegangId) : '' });
-  const [kirim, setKirim] = useState(false);
+  const [kirim, setKirim] = useState(false), [foto, setFoto] = useState<File | null>(null);
   const set = (f: keyof typeof v) => (e: { target: { value: string } }) => setV((x) => ({ ...x, [f]: e.target.value }));
-  const simpan = () => {
+  const simpan = async () => {
     if (!v.jenis) { toast('Pilih jenis kendaraan: Motor atau Mobil', true); return; }
     setKirim(true);
-    api<{ pesan: string }>('aset_kendaraan_simpan', { id: k?.id ?? 0, ...v }).then((r) => { tutupSheet(); toast(r.pesan); selesai(); }).catch((e) => { galat(e); setKirim(false); });
+    try {
+      const r = await api<{ pesan: string; id?: number }>('aset_kendaraan_simpan', { id: k?.id ?? 0, ...v });
+      const id = r.id ?? k?.id;
+      if (foto && id) { try { await unggahFotoAset('kendaraan', id, foto); } catch (e) { galat(e); } }
+      tutupSheet(); toast(r.pesan + (foto && id ? ' · foto tersimpan' : '')); selesai();
+    } catch (e) { galat(e); setKirim(false); }
   };
   return (<>
     <h3><Ikon n={v.jenis === 'motor' ? 'bike' : 'car'} />{k ? 'Ubah' : 'Tambah'} Kendaraan</h3>
@@ -129,6 +136,7 @@ function FormKendaraan({ k, jenisAwal, karyawan, selesai }: { k: Kendaraan | nul
     <label>Dipegang / dipakai oleh <span className="tiny muted">(opsional)</span></label>
     <select value={v.pemegangId} onChange={set('pemegangId')}><option value="">— tidak ada / kendaraan bersama —</option>{karyawan.map((x) => <option key={x.id} value={x.id}>{x.nama}</option>)}</select>
     <label>Keterangan</label><input value={v.keterangan} onChange={set('keterangan')} placeholder="opsional, mis. dipakai tim Operasional / warna putih" />
+    <InputFotoAset foto={k?.foto} pilih={setFoto} />
     <button className="btn" style={{ marginTop: 14 }} disabled={kirim} onClick={simpan}><Ikon n="check" />Simpan</button>
     <button className="btn ghost" onClick={tutupSheet}>Batal</button>
   </>);
@@ -190,14 +198,16 @@ function TabAsetKaryawan() {
           {tampil.map((x) => (
             <tr key={x.id}>
               <td><b>{x.nama || '—'}</b><div className="tiny muted">{[x.nik, x.divisi].filter(Boolean).join(' · ')}</div></td>
-              <td><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>{x.foto && <img src={x.foto} alt="" className="as-mini" />}<div><b>{x.jenis}</b><div>{x.tipe}</div>{(x.nomorSeri || x.keterangan) && <div className="tiny muted">{[x.nomorSeri && 'SN/Kode ' + x.nomorSeri, x.keterangan].filter(Boolean).join(' · ')}</div>}</div></div></td>
+              <td><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><button type="button" className="as-mini-btn" onClick={() => bukaSheet(<FotoQrAset a={qrB(x)} selesai={muat} />)} title={x.foto ? 'Lihat foto & QR' : 'Belum ada foto, klik untuk mengunggah'}>
+                {x.foto ? <img src={x.foto} alt="" className="as-mini" /> : <span className="as-mini kosong"><Ikon n="camera" /></span>}</button><div><b>{x.jenis}</b><div>{x.tipe}</div>{(x.nomorSeri || x.keterangan) && <div className="tiny muted">{[x.nomorSeri && 'SN/Kode ' + x.nomorSeri, x.keterangan].filter(Boolean).join(' · ')}</div>}
+                <button type="button" className="as-fqr-hp" onClick={() => bukaSheet(<FotoQrAset a={qrB(x)} selesai={muat} />)}><Ikon n="qr-code" />Foto &amp; QR</button></div></div></td>
               <td style={{ whiteSpace: 'nowrap' }}>{x.sejak ? tglPendekId(x.sejak) : '—'}{x.tglKembali && <div className="tiny muted">kembali {tglPendekId(x.tglKembali)}</div>}</td>
               <td><span className={'badge ' + WARNA_KONDISI[x.kondisi]}>{LABEL_KONDISI[x.kondisi]}</span></td>
               <td>{x.status === 'dikembalikan' ? <span className="badge b-gray">Dikembalikan</span> : x.diverifikasi
                 ? <span className="badge b-green" title={x.verifikasiOleh}><Ikon n="badge-check" />Terverifikasi</span> : <span className="badge b-amber">Belum diverifikasi</span>}</td>
               <td style={{ width: 1, whiteSpace: 'nowrap' }}><div className="row" style={{ gap: 4, flexWrap: 'nowrap', justifyContent: 'flex-end' }}>
                 {!x.diverifikasi && x.status === 'dipegang' && <button className="btn green sm auto" onClick={() => verifikasi([x.id])} title="Verifikasi"><Ikon n="badge-check" /></button>}
-                <button className="btn ghost sm auto" onClick={() => bukaSheet(<FotoQrAset a={qrB(x)} selesai={muat} />)} title="Foto & QR"><Ikon n="qr-code" /></button>
+                <button className="btn soft sm auto as-fqr" onClick={() => bukaSheet(<FotoQrAset a={qrB(x)} selesai={muat} />)} title="Unggah foto & cetak label QR"><Ikon n="qr-code" />Foto &amp; QR</button>
                 <button className="btn ghost sm auto" onClick={() => form(x)} aria-label="Ubah"><Ikon n="pencil" /></button>
                 {x.status === 'dipegang' && <button className="btn ghost sm auto" onClick={() => bukaSheet(<FormKembali a={x} selesai={muat} />)} title="Dikembalikan"><Ikon n="undo-2" /></button>}
                 <button className="btn ghost sm auto" onClick={() => hapus(x)} aria-label="Hapus"><Ikon n="trash-2" /></button></div></td>

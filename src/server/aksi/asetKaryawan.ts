@@ -69,14 +69,14 @@ export const aksiAsetKaryawan: KumpulanAksi = {
       const baru = { ...data, ...verif, user_id: hc && i(m, 'userId') ? pemegang : a.user_id };
       await exec(`UPDATE aset_barang SET ${Object.keys(baru).map((k) => `${k}=:${k}`).join(',')} WHERE id=:__id`, { ...baru, __id: id });
       await logAksi(u.id, 'ubah_aset', `${data.jenis} ${data.tipe}`.slice(0, 255));
-      return { pesan: hc ? 'Data aset diperbarui' : 'Data aset diperbarui. HC akan memverifikasi ulang.' };
+      return { pesan: hc ? 'Data aset diperbarui' : 'Data aset diperbarui. HC akan memverifikasi ulang.', id };
     }
     const n = Number((await q1("SELECT COUNT(*) n FROM aset_barang WHERE user_id=? AND status='dipegang'", [pemegang]))?.n ?? 0);
     if (n >= 100) gagal('Maksimal 100 aset aktif per karyawan');
-    await sisipkan('aset_barang', { ...data, user_id: pemegang, dibuat_oleh: u.id, dibuat_nama: u.nama,
+    const idBaru = await sisipkan('aset_barang', { ...data, user_id: pemegang, dibuat_oleh: u.id, dibuat_nama: u.nama,
       ...(hc ? { diverifikasi: 1, verifikasi_oleh: labelPenyetuju(u), verifikasi_at: new Date() } : {}) });
     await logAksi(u.id, 'tambah_aset', `${data.jenis} ${data.tipe}`.slice(0, 255));
-    return { pesan: hc ? 'Aset dicatat' : 'Aset dicatat. HC akan memverifikasinya.' };
+    return { pesan: hc ? 'Aset dicatat' : 'Aset dicatat. HC akan memverifikasinya.', id: idBaru };
   },
 
   /* aset sudah dikembalikan ke kantor: tetap tersimpan sebagai riwayat */

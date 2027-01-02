@@ -67,6 +67,30 @@ export async function cetakLabelQr(daftar: AsetQr[], perusahaan: string) {
   w.document.close();
 }
 
+/* input foto di form tambah / ubah aset: pilih (kamera atau galeri) + pratinjau; diunggah setelah data aset tersimpan */
+export function InputFotoAset({ foto, pilih }: { foto?: string; pilih: (f: File | null) => void }) {
+  const [pratinjau, setPratinjau] = useState(foto ?? ''), input = useRef<HTMLInputElement>(null);
+  useEffect(() => () => { if (pratinjau.startsWith('blob:')) URL.revokeObjectURL(pratinjau); }, [pratinjau]);
+  const ganti = (f?: File) => { if (!f) return; setPratinjau(URL.createObjectURL(f)); pilih(f); };
+  return (<>
+    <label>Foto aset <span className="tiny muted">(opsional, tampil di halaman QR)</span></label>
+    <div className="as-input-foto">
+      {pratinjau ? <img src={pratinjau} alt="Foto aset" /> : <span className="as-input-kosong"><Ikon n="camera" /></span>}
+      <div>
+        <input ref={input} type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => ganti(e.target.files?.[0])} />
+        <button type="button" className="btn soft sm auto" onClick={() => input.current?.click()}><Ikon n="upload" />{pratinjau ? 'Ganti foto' : 'Unggah / ambil foto'}</button>
+        {pratinjau && pratinjau.startsWith('blob:') && <button type="button" className="btn ghost sm auto" onClick={() => { setPratinjau(foto ?? ''); pilih(null); if (input.current) input.current.value = ''; }}>Batal</button>}
+        <div className="tiny muted">JPG / PNG dari kamera atau galeri, otomatis dikecilkan.</div>
+      </div>
+    </div>
+  </>);
+}
+/* unggah foto untuk aset yang baru disimpan */
+export async function unggahFotoAset(jenis: AsetQr['jenis'], id: number, f: File) {
+  const l = await siapkanLampiran(f);
+  return api<{ pesan: string; foto: string }>('aset_foto', { jenis, id, gambar: l.data });
+}
+
 /* sheet per aset: foto (unggah / ganti / hapus) dan label QR (unduh / buka tautan / salin) */
 export function FotoQrAset({ a, selesai }: { a: AsetQr; selesai: () => void }) {
   const { toast, galat, yakin, settings } = useAplikasi();

@@ -5,6 +5,7 @@ import { useAplikasi } from '@/components/Aplikasi';
 import { Ikon } from '@/components/Ikon';
 import { api } from '@/lib/klien/api';
 import { todayStr } from '@/lib/klien/format';
+import { InputFotoAset, unggahFotoAset } from '@/components/AsetFotoQr';
 
 export type AsetBarang = { id: number; userId: number | null; nama: string; nik: string; divisi: string; jenis: string; tipe: string; nomorSeri: string; sejak: string | null;
   kondisi: 'baik' | 'perlu_perbaikan' | 'rusak'; keterangan: string; status: 'dipegang' | 'dikembalikan'; tglKembali: string | null; diverifikasi: boolean;
@@ -16,13 +17,17 @@ export function FormAset({ a, jenis, karyawan, selesai }: { a: AsetBarang | null
   const { tutupSheet, toast, galat } = useAplikasi();
   const [v, setV] = useState({ userId: a?.userId ? String(a.userId) : '', jenis: a?.jenis ?? '', tipe: a?.tipe ?? '', nomorSeri: a?.nomorSeri ?? '', sejak: a?.sejak ?? '',
     kondisi: a?.kondisi ?? 'baik', keterangan: a?.keterangan ?? '' });
-  const [kirim, setKirim] = useState(false);
+  const [kirim, setKirim] = useState(false), [foto, setFoto] = useState<File | null>(null);
   const set = (f: keyof typeof v) => (e: { target: { value: string } }) => setV((x) => ({ ...x, [f]: e.target.value }));
-  const simpan = () => {
+  const simpan = async () => {
     if (karyawan && !v.userId) { toast('Pilih karyawan pemegang aset', true); return; }
     setKirim(true);
-    api<{ pesan: string }>('asb_simpan', { id: a?.id ?? 0, ...v, userId: Number(v.userId) || 0 }).then((r) => { tutupSheet(); toast(r.pesan); selesai(); })
-      .catch((e) => { galat(e); setKirim(false); });
+    try {
+      const r = await api<{ pesan: string; id?: number }>('asb_simpan', { id: a?.id ?? 0, ...v, userId: Number(v.userId) || 0 });
+      const id = r.id ?? a?.id;
+      if (foto && id) { try { await unggahFotoAset('barang', id, foto); } catch (e) { galat(e); } }
+      tutupSheet(); toast(r.pesan + (foto && id ? ' · foto tersimpan' : '')); selesai();
+    } catch (e) { galat(e); setKirim(false); }
   };
   return (<>
     <h3><Ikon n="briefcase" />{a ? 'Ubah' : 'Tambah'} Aset</h3>
@@ -41,6 +46,7 @@ export function FormAset({ a, jenis, karyawan, selesai }: { a: AsetBarang | null
     <input value={v.nomorSeri} onChange={set('nomorSeri')} placeholder="mis. SN PF3XK2AB / INV-IT-014" maxLength={100} />
     <label>Keterangan <span className="tiny muted">(opsional)</span></label>
     <input value={v.keterangan} onChange={set('keterangan')} placeholder="mis. termasuk charger & tas laptop" maxLength={500} />
+    {karyawan && <InputFotoAset foto={a?.foto} pilih={setFoto} />}
     {!karyawan && <div className="tiny muted" style={{ marginTop: 8 }}>Data aset akan diperiksa dan diverifikasi oleh HC.</div>}
     <button className="btn" style={{ marginTop: 14 }} disabled={kirim} onClick={simpan}><Ikon n="check" />Simpan</button>
     <button className="btn ghost" onClick={tutupSheet}>Batal</button>

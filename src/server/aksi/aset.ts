@@ -59,14 +59,15 @@ export const aksiAset: KumpulanAksi = {
       if (!lama) gagal('Kendaraan tidak ditemukan', 404);
       await exec(`UPDATE aset_kendaraan SET ${Object.keys(data).map((k) => `${k}=:${k}`).join(',')} WHERE id=:__id`, { ...data, __id: id });
       await logAksi(u.id, 'ubah_kendaraan', `${plat} ${brand} ${merk}`.slice(0, 255));
-      return { pesan: 'Data kendaraan diperbarui' };
+      return { pesan: 'Data kendaraan diperbarui', id };
     }
     // plat lama yang pernah dihapus (nonaktif) dipakai lagi: hidupkan kembali barisnya
     const mati = await q1('SELECT id FROM aset_kendaraan WHERE plat=? AND aktif=0', [plat]);
+    let idBaru = mati?.id as number | undefined;
     if (mati) await exec(`UPDATE aset_kendaraan SET ${Object.keys(data).map((k) => `${k}=:${k}`).join(',')}, aktif=1, dibuat_oleh=:__oleh WHERE id=:__id`, { ...data, __oleh: labelPenyetuju(u), __id: mati.id });
-    else await sisipkan('aset_kendaraan', { ...data, dibuat_oleh: labelPenyetuju(u) });
+    else idBaru = await sisipkan('aset_kendaraan', { ...data, dibuat_oleh: labelPenyetuju(u) });
     await logAksi(u.id, 'tambah_kendaraan', `${jenis} ${plat} ${brand} ${merk}`.slice(0, 255));
-    return { pesan: `${jenis === 'mobil' ? 'Mobil' : 'Motor'} ${plat} ditambahkan` };
+    return { pesan: `${jenis === 'mobil' ? 'Mobil' : 'Motor'} ${plat} ditambahkan`, id: idBaru };
   },
 
   /* pajak tahunan dibayar (maju 1 tahun) atau STNK diperpanjang (maju 5 tahun); pengingat periode berikutnya berjalan otomatis */
