@@ -1,6 +1,6 @@
 'use client';
 /* Form aset barang yang dipegang karyawan — dipakai di "Aset Saya" (karyawan) dan menu Aset → Aset Karyawan (HC). */
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useAplikasi } from '@/components/Aplikasi';
 import { Ikon } from '@/components/Ikon';
 import { api } from '@/lib/klien/api';
@@ -21,6 +21,7 @@ export function FormAset({ a, jenis, karyawan, selesai }: { a: AsetBarang | null
   const set = (f: keyof typeof v) => (e: { target: { value: string } }) => setV((x) => ({ ...x, [f]: e.target.value }));
   const simpan = async () => {
     if (karyawan && !v.userId) { toast('Pilih karyawan pemegang aset', true); return; }
+    if (!v.jenis) { toast('Pilih jenis aset', true); return; }
     setKirim(true);
     try {
       const r = await api<{ pesan: string; id?: number }>('asb_simpan', { id: a?.id ?? 0, ...v, userId: Number(v.userId) || 0 });
@@ -35,8 +36,9 @@ export function FormAset({ a, jenis, karyawan, selesai }: { a: AsetBarang | null
       <select value={v.userId} onChange={set('userId')}><option value="">— pilih karyawan —</option>
         {karyawan.map((k) => <option key={k.id} value={k.id}>{k.nama}{k.divisi ? ` · ${k.divisi}` : ''}</option>)}</select></>}
     <label style={karyawan ? undefined : { marginTop: 0 }}>Jenis aset *</label>
-    <input list="daftar-jenis-aset" value={v.jenis} onChange={set('jenis')} placeholder="mis. Laptop" maxLength={60} />
-    <datalist id="daftar-jenis-aset">{jenis.map((j) => <option key={j} value={j} />)}</datalist>
+    <select value={v.jenis} onChange={set('jenis')}><option value="">— pilih jenis aset —</option>
+      {(a?.jenis && !jenis.includes(a.jenis) ? [...jenis, a.jenis] : jenis).map((j) => <option key={j} value={j}>{j}</option>)}</select>
+    {!karyawan && <div className="tiny muted" style={{ marginTop: 4 }}>Jenisnya tidak ada? Pilih &quot;Lainnya&quot; dan jelaskan di keterangan, atau minta GA menambahkannya.</div>}
     <label>Merk / tipe *</label><input value={v.tipe} onChange={set('tipe')} placeholder="mis. Lenovo ThinkPad E14 / Samsung Galaxy A15" maxLength={150} />
     <div className="row">
       <div><label>Dipegang sejak *</label><input type="date" value={v.sejak ?? ''} max={todayStr()} onChange={set('sejak')} /></div>
@@ -46,7 +48,7 @@ export function FormAset({ a, jenis, karyawan, selesai }: { a: AsetBarang | null
     <input value={v.nomorSeri} onChange={set('nomorSeri')} placeholder="mis. SN PF3XK2AB / INV-IT-014" maxLength={100} />
     <label>Keterangan <span className="tiny muted">(opsional)</span></label>
     <input value={v.keterangan} onChange={set('keterangan')} placeholder="mis. termasuk charger & tas laptop" maxLength={500} />
-    {karyawan && <InputFotoAset foto={a?.foto} pilih={setFoto} />}
+    <InputFotoAset foto={a?.foto} pilih={setFoto} />
     {!karyawan && <div className="tiny muted" style={{ marginTop: 8 }}>Data aset akan diperiksa dan diverifikasi oleh HC.</div>}
     <button className="btn" style={{ marginTop: 14 }} disabled={kirim} onClick={simpan}><Ikon n="check" />Simpan</button>
     <button className="btn ghost" onClick={tutupSheet}>Batal</button>
@@ -68,5 +70,48 @@ export function FormKembali({ a, selesai }: { a: AsetBarang; selesai: () => void
     <div className="tiny muted" style={{ marginTop: 6 }}>Data tetap tersimpan sebagai riwayat.</div>
     <button className="btn" style={{ marginTop: 14 }} disabled={kirim} onClick={simpan}><Ikon n="check" />Tandai dikembalikan</button>
     <button className="btn ghost" onClick={tutupSheet}>Batal</button>
+  </>);
+}
+
+/* GA / HC: kelola daftar pilihan jenis aset (tambah, ganti nama, hapus yang belum dipakai) */
+type JenisAset = { id: number; nama: string; akhir: boolean; dipakai: number };
+export function KelolaJenisAset({ selesai }: { selesai: () => void }) {
+  const { tutupSheet, toast, galat, yakin } = useAplikasi();
+  const [l, setL] = useState<JenisAset[] | null>(null);
+  const [baru, setBaru] = useState(''), [ubah, setUbah] = useState<{ id: number; nama: string; akhir: boolean } | null>(null), [kirim, setKirim] = useState(false);
+  const muat = useCallback(() => { api<{ jenis: JenisAset[] }>('asb_jenis_daftar', {}, true).then((r) => setL(r.jenis)).catch(galat); }, [galat]);
+  useEffect(() => { muat(); }, [muat]);
+  const jalan = (aksi: string, data: Record<string, unknown>, lalu?: () => void) => {
+    setKirim(true);
+    api<{ pesan: string }>(aksi, data).then((r) => { toast(r.pesan); lalu?.(); muat(); selesai(); }).catch(galat).finally(() => setKirim(false));
+  };
+  const hapus = async (j: JenisAset) => {
+    if (!(await yakin(`Hapus jenis "${j.nama}"?`, 'Jenis ini tidak akan muncul lagi di pilihan form aset.', { ya: 'Hapus' }))) return;
+    jalan('asb_jenis_hapus', { id: j.id });
+  };
+  return (<>
+    <h3><Ikon n="tag" />Jenis Aset</h3>
+    <div className="tiny muted" style={{ marginTop: -6, marginBottom: 10 }}>Daftar ini menjadi pilihan &quot;Jenis aset&quot; di form aset (menu Aset dan Aset Saya karyawan).</div>
+    <div className="as-jenis-baru">
+      <input value={baru} onChange={(e) => setBaru(e.target.value)} placeholder="Jenis baru, mis. Tablet gambar" maxLength={60}
+        onKeyDown={(e) => { if (e.key === 'Enter' && baru.trim()) jalan('asb_jenis_simpan', { nama: baru }, () => setBaru('')); }} />
+      <button className="btn sm auto" disabled={kirim || baru.trim().length < 2} onClick={() => jalan('asb_jenis_simpan', { nama: baru }, () => setBaru(''))}><Ikon n="plus" />Tambah</button>
+    </div>
+    {!l ? <div className="skel" style={{ height: 160, marginTop: 10 }} /> : <div className="as-jenis-daftar">{l.map((j) => ubah?.id === j.id ? (
+      <div key={j.id} className="as-jenis-item ubah">
+        <input value={ubah.nama} autoFocus onChange={(e) => setUbah({ ...ubah, nama: e.target.value })} maxLength={60} />
+        <label className="tiny as-jenis-akhir"><input type="checkbox" checked={ubah.akhir} onChange={(e) => setUbah({ ...ubah, akhir: e.target.checked })} />Taruh di akhir daftar</label>
+        {j.dipakai > 0 && ubah.nama.trim() !== j.nama && <div className="tiny muted">{j.dipakai} aset yang memakai &quot;{j.nama}&quot; ikut diganti.</div>}
+        <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+          <button className="btn sm auto" disabled={kirim} onClick={() => jalan('asb_jenis_simpan', { id: j.id, nama: ubah.nama, akhir: ubah.akhir }, () => setUbah(null))}><Ikon n="check" />Simpan</button>
+          <button className="btn ghost sm auto" onClick={() => setUbah(null)}>Batal</button></div>
+      </div>) : (
+      <div key={j.id} className="as-jenis-item">
+        <div><b>{j.nama}</b><div className="tiny muted">{j.dipakai ? `dipakai ${j.dipakai} aset` : 'belum dipakai'}{j.akhir && ' · di akhir daftar'}</div></div>
+        <div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
+          <button className="btn ghost sm auto" onClick={() => setUbah({ id: j.id, nama: j.nama, akhir: j.akhir })} aria-label={'Ubah ' + j.nama}><Ikon n="pencil" /></button>
+          <button className="btn ghost sm auto" disabled={j.dipakai > 0} title={j.dipakai ? 'Masih dipakai, tidak bisa dihapus' : 'Hapus'} onClick={() => hapus(j)} aria-label={'Hapus ' + j.nama}><Ikon n="trash-2" /></button></div>
+      </div>))}</div>}
+    <button className="btn ghost" style={{ marginTop: 12 }} onClick={tutupSheet}>Tutup</button>
   </>);
 }

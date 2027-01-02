@@ -24,7 +24,7 @@ export default function AsetSaya() {
   return (<>
     <div className="card kp-pilih-bulan">
       <div><h3 style={{ margin: 0 }}><Ikon n="briefcase" />Aset Saya</h3>
-        <div className="tiny muted">Catat aset kantor yang Anda pegang (laptop, HP, monitor, dll.). Data diperiksa HC.</div></div>
+        <div className="tiny muted">Catat aset kantor yang Anda pegang (laptop, HP, monitor, dll.) beserta fotonya. Data diperiksa HC.</div></div>
       <button className="btn sm auto" onClick={() => form(null)}><Ikon n="plus" />Tambah Aset</button>
     </div>
     {d.kendaraan.length > 0 && <div className="card"><h3><Ikon n="car" />Kendaraan yang Anda pegang</h3>
@@ -34,7 +34,10 @@ export default function AsetSaya() {
       <div style={{ marginTop: 10 }}><button className="btn sm auto" onClick={() => form(null)}><Ikon n="plus" />Tambah Aset</button></div></div></div>
       : <div className="as-daftar">{dipegang.map((a) => (
         <div key={a.id} className="card as-item">
-          <div className="as-atas"><div><b>{a.jenis}</b><div>{a.tipe}</div></div>
+          <div className="as-atas"><div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            <button type="button" className="as-mini-btn" onClick={() => form(a)} title={a.foto ? 'Ubah data / ganti foto' : 'Belum ada foto, klik untuk menambahkan'}>
+              {a.foto ? <img src={a.foto} alt="" className="as-mini" /> : <span className="as-mini kosong"><Ikon n="camera" /></span>}</button>
+            <div><b>{a.jenis}</b><div>{a.tipe}</div></div></div>
             {a.diverifikasi ? <span className="badge b-green"><Ikon n="badge-check" />Terverifikasi</span> : <span className="badge b-gray">Menunggu verifikasi HC</span>}</div>
           <div className="rk-meta tiny"><span><Ikon n="calendar" />Sejak {a.sejak ? tglIndo(a.sejak) : '—'}</span><span className={'badge ' + WARNA_KONDISI[a.kondisi]}>{LABEL_KONDISI[a.kondisi]}</span>
             {a.nomorSeri && <span>SN/Kode: {a.nomorSeri}</span>}</div>

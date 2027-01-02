@@ -415,6 +415,13 @@ td.r,th.r{text-align:right}
   font:700 12px var(--font);padding:4px 10px;border-radius:8px;cursor:pointer}
 .as-fqr-hp .ik{width:14px;height:14px}
 @media (max-width:720px){.as-fqr-hp{display:inline-flex}}
+.as-jenis-baru{display:flex;gap:8px;align-items:center}
+.as-jenis-baru input{flex:1;min-width:0}
+.as-jenis-daftar{display:flex;flex-direction:column;gap:6px;margin-top:12px;max-height:52vh;overflow:auto}
+.as-jenis-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
+.as-jenis-item.ubah{flex-direction:column;align-items:stretch}
+.as-jenis-akhir{display:flex;align-items:center;gap:6px;margin:0;font-weight:500}
+.as-jenis-akhir input{width:auto;margin:0}
 .as-input-foto{display:flex;gap:12px;align-items:center}
 .as-input-foto img,.as-input-kosong{width:84px;height:84px;border-radius:12px;object-fit:cover;flex:0 0 auto;border:1px solid var(--line)}
 .as-input-kosong{display:grid;place-items:center;background:var(--surface-3);color:var(--muted);border-style:dashed}

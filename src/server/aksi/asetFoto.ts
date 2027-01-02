@@ -8,7 +8,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { exec, q, q1 } from '@/lib/db';
 import { gagal, i, s } from '@/lib/http';
-import { logAksi, need } from '@/lib/aturan';
+import { isAdminUp, logAksi, need } from '@/lib/aturan';
 import { dataUrlKeBuffer, folderPenyimpanan } from '@/lib/berkas';
 import type { KumpulanAksi } from '../daftar';
 
@@ -46,12 +46,18 @@ async function ambil(jenis: JenisAset, id: number) {
   if (!r || (jenis === 'kendaraan' && r.aktif !== 1)) gagal('Aset tidak ditemukan', 404);
   return r;
 }
+/* GA / HC / Super Admin: semua aset. Karyawan: hanya foto aset barang yang sedang ia pegang (dari menu Aset Saya). */
+async function asetBolehFoto(m: Record<string, unknown>) {
+  const u = await need();
+  const jenis = jenisSah(m), r = await ambil(jenis, i(m, 'id'));
+  if (!isAdminUp(u) && !(jenis === 'barang' && r.user_id === u.id && r.status === 'dipegang')) gagal('Anda tidak berwenang', 403);
+  return { u, jenis, r };
+}
 const namaAset = (jenis: JenisAset, r: Record<string, any>) => (jenis === 'kendaraan' ? `${r.plat} ${r.brand} ${r.merk}` : `${r.jenis} ${r.tipe}`).trim();
 
 export const aksiAsetFoto: KumpulanAksi = {
   async aset_foto(m) {
-    const u = await need(['admin']);
-    const jenis = jenisSah(m), r = await ambil(jenis, i(m, 'id'));
+    const { u, jenis, r } = await asetBolehFoto(m);
     const { buf } = dataUrlKeBuffer(s(m, 'gambar'), /^image\/(png|jpe?g|webp)$/);
     if (buf.length > 12 * 1024 * 1024) gagal('Foto terlalu besar (maks. 12 MB)');
     let hasil: Buffer;
@@ -66,8 +72,7 @@ export const aksiAsetFoto: KumpulanAksi = {
     return { pesan: 'Foto aset disimpan', foto: urlFotoAset(nama) };
   },
   async aset_foto_hapus(m) {
-    const u = await need(['admin']);
-    const jenis = jenisSah(m), r = await ambil(jenis, i(m, 'id'));
+    const { u, jenis, r } = await asetBolehFoto(m);
     if (urlFotoAset(r.foto)) await unlink(path.join(folder(), r.foto)).catch(() => {});
     await exec(`UPDATE ${TABEL[jenis]} SET foto='' WHERE id=?`, [r.id]);
     await logAksi(u.id, 'hapus_foto_aset', `${jenis} #${r.id} ${namaAset(jenis, r)}`.slice(0, 255));

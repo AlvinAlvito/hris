@@ -8,7 +8,7 @@ import { api } from '@/lib/klien/api';
 import { keExcel } from '@/lib/klien/excel';
 import { tglIndo, todayStr } from '@/lib/klien/format';
 import { cetakLabelQr, FotoQrAset, InputFotoAset, unggahFotoAset, type AsetQr } from '@/components/AsetFotoQr';
-import { FormAset, FormKembali, LABEL_KONDISI, WARNA_KONDISI, type AsetBarang } from '@/components/FormAset';
+import { FormAset, FormKembali, KelolaJenisAset, LABEL_KONDISI, WARNA_KONDISI, type AsetBarang } from '@/components/FormAset';
 
 type Kendaraan = { id: number; jenis: 'motor' | 'mobil'; brand: string; merk: string; tahun: number | null; plat: string; tglPajak: string | null; sisaHari: number | null;
   tglStnk: string | null; sisaHariStnk: number | null; keterangan: string; pemegangId: number | null; pemegang: string; foto: string; kode: string };
@@ -176,6 +176,7 @@ function TabAsetKaryawan() {
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button className="btn ghost sm auto" onClick={ekspor} disabled={!tampil.length}><Ikon n="download" />Excel</button>
         <button className="btn ghost sm auto" disabled={!tampil.length} onClick={() => cetakLabelQr(tampil.map(qrB), settings.perusahaan).catch(galat)} title="Cetak label QR semua aset yang tampil"><Ikon n="printer" />Cetak QR ({tampil.length})</button>
+        <button className="btn ghost sm auto" onClick={() => bukaSheet(<KelolaJenisAset selesai={muat} />)} title="Tambah, ubah, atau hapus pilihan jenis aset"><Ikon n="tag" />Jenis Aset</button>
         <button className="btn sm auto" onClick={() => form(null)}><Ikon n="plus" />Tambah Aset</button></div>
     </div>
     <div className="statgrid kp-stat">{([['briefcase', 'Aset dipegang', d.ringkas.dipegang, ''], ['users', 'Karyawan pemegang', d.ringkas.pemegang, ''],

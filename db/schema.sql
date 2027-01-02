@@ -1103,6 +1103,15 @@ CREATE TABLE IF NOT EXISTS aset_barang (
   CONSTRAINT fk_aset_barang_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- daftar pilihan "jenis aset" untuk aset karyawan; dikelola GA / HC di menu Aset (diisi otomatis saat pertama dipakai)
+CREATE TABLE IF NOT EXISTS aset_jenis (
+  id         INT AUTO_INCREMENT PRIMARY KEY,
+  nama       VARCHAR(60) NOT NULL,
+  urut       INT NOT NULL DEFAULT 0,                  -- 99 = selalu di akhir (mis. "Lainnya")
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_aset_jenis_nama (nama)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS settings (
   k VARCHAR(50) PRIMARY KEY,
   v TEXT
