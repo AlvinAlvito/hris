@@ -124,6 +124,10 @@ input[type=color]{padding:3px;height:44px;cursor:pointer}
 .b-gray{background:var(--surface-3);color:var(--muted)}
 .b-purple{background:color-mix(in srgb,#5b6fd6 13%,transparent);color:#4a5cc4}
 [data-mode="gelap"] .b-purple{color:#a9b5f5}
+.b-orange{background:color-mix(in srgb,#ea580c 14%,transparent);color:#c2410c}
+.b-teal{background:color-mix(in srgb,#0d9488 14%,transparent);color:#0f766e}
+.b-pink{background:color-mix(in srgb,#db2777 13%,transparent);color:#be185d}
+[data-mode="gelap"] .b-orange{color:#fdba74}[data-mode="gelap"] .b-teal{color:#5eead4}[data-mode="gelap"] .b-pink{color:#f9a8d4}
 
 /* ---------- kartu ---------- */
 .card{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px;

@@ -125,7 +125,9 @@ function RincianKartu({ judul, tanggal: tglAwal, daftar: daftarAwal, semua, kart
   };
   useEffect(() => { const mq = matchMedia('(max-width: 640px)'); const ubah = () => setHp(mq.matches); ubah(); mq.addEventListener('change', ubah); return () => mq.removeEventListener('change', ubah); }, []);
   const kata = cari.trim().toLowerCase();
-  const warna = (st: string) => ({ hadir: 'b-green', setengah: 'b-green', telat: 'b-amber', cuti: 'b-blue', ket: 'b-blue', belum: 'b-red' } as Record<string, string>)[st] || 'b-gray';
+  // warna status (sama di layar & gambar JPG): terlambat merah, tepat waktu hijau, cuti biru, izin kuning, status lain dibedakan
+  const kunciWarna = (x: Data) => (x.status === 'telat' && /izin/i.test(String(x.statusLabel)) ? 'telat_izin' : String(x.status));
+  const warna = (x: Data) => ({ hadir: 'b-green', setengah: 'b-teal', telat: 'b-red', telat_izin: 'b-orange', cuti: 'b-blue', ket: 'b-amber', belum: 'b-purple', mangkir: 'b-pink', libur: 'b-gray' } as Record<string, string>)[kunciWarna(x)] || 'b-gray';
   const tampil = kata ? daftar.filter((x) => `${x.nama} ${x.nik} ${x.divisi} ${x.jabatan} ${x.lokasi}`.toLowerCase().includes(kata)) : daftar;
   const ekspor = () => keExcel(daftar.map((x) => ({ NIK: x.nik, Nama: x.nama, Divisi: x.divisi, Jabatan: x.jabatan, Lokasi: x.lokasi, Tanggal: tanggal, Status: x.statusLabel,
     Masuk: x.masuk, Pulang: x.pulang, 'Telat (menit)': x.telat || '', Keterangan: x.keterangan || x.dari, ...(semua ? { 'Status Kerja': x.statusKerja, 'Tanggal Masuk': x.tglMasuk } : {}) })),
@@ -133,13 +135,14 @@ function RincianKartu({ judul, tanggal: tglAwal, daftar: daftarAwal, semua, kart
   // gambar JPG ringkas (No, Nama, Divisi, Status, Keterangan) untuk diteruskan ke grup WhatsApp
   const [gbr, setGbr] = useState(false);
   const unduhGambar = () => {
-    const BADGE: Record<string, [string, string]> = { hadir: ['#15803d', '#dcfce7'], setengah: ['#15803d', '#dcfce7'], telat: ['#b45309', '#fef3c7'], cuti: ['#1d4ed8', '#dbeafe'], ket: ['#1d4ed8', '#dbeafe'], belum: ['#b91c1c', '#fee2e2'] };
+    const BADGE: Record<string, [string, string]> = { hadir: ['#15803d', '#dcfce7'], telat: ['#b91c1c', '#fee2e2'], telat_izin: ['#c2410c', '#ffedd5'], cuti: ['#1d4ed8', '#dbeafe'],
+      ket: ['#a16207', '#fef08a'], setengah: ['#0f766e', '#ccfbf1'], belum: ['#7e22ce', '#f3e8ff'], mangkir: ['#be185d', '#fce7f3'], libur: ['#475569', '#e2e8f0'] };
     const jd = judul.replace(/ hari ini$/i, '').replace(/(^|[\s/])([a-z])/g, (_, a, c) => a + c.toUpperCase());
     setGbr(true);
     unduhGambarTabel({
       judul: `Rekap ${jd}`, subjudul: `${tglIndo(tanggal)} · ${daftar.length} orang`,
       kolom: [{ judul: 'No', lebar: 56, rata: 'tengah' }, { judul: 'Nama Karyawan', lebar: 300 }, { judul: 'Divisi', lebar: 190 }, { judul: 'Status', lebar: 150, rata: 'tengah' }, { judul: 'Keterangan', lebar: 300 }],
-      baris: daftar.map((x, n) => { const [w, l] = BADGE[x.status] ?? ['#475569', '#f1f5f9'];
+      baris: daftar.map((x, n) => { const [w, l] = BADGE[kunciWarna(x)] ?? ['#475569', '#f1f5f9'];
         return [String(n + 1), x.nama, x.divisi || '—', { teks: x.statusLabel + (x.status === 'telat' ? ` ${x.telat || '<1'}m` : ''), warna: w, latar: l }, x.keterangan || x.dari || '—']; }),
       namaFile: `rekap-${jd.toLowerCase()}-${tanggal}`,
     }).catch(galat).finally(() => setGbr(false));
@@ -162,12 +165,12 @@ function RincianKartu({ judul, tanggal: tglAwal, daftar: daftarAwal, semua, kart
     {memuat ? null : !daftar.length ? <div className="empty"><Ikon n="inbox" />{kartuTanggal ? KOSONG_TANGGAL[kartuTanggal] : 'Tidak ada karyawan pada kartu ini.'}</div> : hp ? tampil.map((x) => (
       <div key={x.id} className="item"><div className="top"><div className="orang"><Avatar u={x} ukuran={30} /><div><div className="nm">{x.nama}</div>
         <div className="dt">{x.divisi || '—'}{x.masuk && ` · masuk ${x.masuk}`}{x.pulang && ` · pulang ${x.pulang}`}{(x.keterangan || x.dari) && ` · ${x.keterangan || x.dari}`}</div></div></div>
-        <span className={'badge ' + warna(x.status)}>{x.statusLabel}{x.status === 'telat' ? ` ${x.telat || '<1'}m` : ''}</span></div></div>)) : (
+        <span className={'badge ' + warna(x)}>{x.statusLabel}{x.status === 'telat' ? ` ${x.telat || '<1'}m` : ''}</span></div></div>)) : (
       <div className="tblwrap"><table><thead><tr><th>Karyawan</th><th>Divisi</th><th>Status</th><th>Masuk</th><th>Pulang</th><th>Keterangan</th></tr></thead><tbody>
         {tampil.map((x) => <tr key={x.id}>
           <td><div className="orang"><Avatar u={x} ukuran={30} /><div><b>{x.nama}</b><div className="tiny muted">{x.nik}{x.jabatan && ' · ' + x.jabatan}</div></div></div></td>
           <td>{x.divisi || '—'}</td>
-          <td><span className={'badge ' + warna(x.status)}>
+          <td><span className={'badge ' + warna(x)}>
             {x.statusLabel}{x.status === 'telat' ? ` ${x.telat || '<1'}m` : ''}</span></td>
           <td className="num">{x.masuk || '—'}</td><td className="num">{x.pulang || '—'}</td>
           <td>{x.keterangan || x.dari || (semua ? x.lokasi : '') || '—'}</td></tr>)}
